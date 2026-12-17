@@ -1,0 +1,20 @@
+{
+  "name": "@my-game/sim",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@my-game/core": "0.1.0"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "build:worker": "esbuild src/factoryWorker.ts --bundle --platform=node --format=esm --outfile=dist/factoryWorker.mjs --alias:@my-game/core=../core/src/index.ts",
+    "smoke": "vite-node --config ../../vitest.config.ts src/smoke.ts",
+    "factory:100k": "npm run build:worker && vite-node --config ../../vitest.config.ts src/runFactory.ts 100000"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "@my-game/platform-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@my-game/core": "0.1.0",
+    "@my-game/engine": "0.1.0"
+  },
+  "scripts": {
+    "dev": "vite --port 4173 --strictPort",
+    "build": "vite build",
+    "preview": "vite preview --port 4174 --strictPort",
+    "typecheck": "tsc -p tsconfig.json",
+    "e2e:smoke": "node e2e/smoke.mjs"
+  }
+}

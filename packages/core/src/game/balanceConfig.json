@@ -1,0 +1,109 @@
+{
+  "version": "3.2.3",
+  "waveHpGrowthBase": 1.56,
+  "waveHpLinearBonus": 0.12,
+  "starterCredits": 12,
+  "baseWaveReward": 7,
+  "expandBaseCost": 6,
+  "expandCostStep": 2,
+  "tierMultipliers": {
+    "1": 1.0,
+    "2": 2.2,
+    "3": 4.9,
+    "4": 11.2
+  },
+  "ascensions": [
+    {
+      "level": 0,
+      "name": "A0 标准协议",
+      "description": "标准 12 波战役体验，平衡入门与构筑爽感。",
+      "enemyHpMult": 1.0,
+      "enemySpeedMult": 1.0,
+      "bossShieldMult": 1.0,
+      "extraElitesPerWave": 0,
+      "startingHpOffset": 0,
+      "rerollBaseExtra": 0,
+      "chipRewardMult": 1.0
+    },
+    {
+      "level": 1,
+      "name": "A1 高压过载",
+      "description": "敌血 +25%，敌速 +5%，研究芯片收益 ×1.35。",
+      "enemyHpMult": 1.25,
+      "enemySpeedMult": 1.05,
+      "bossShieldMult": 1.12,
+      "extraElitesPerWave": 1,
+      "startingHpOffset": 0,
+      "rerollBaseExtra": 0,
+      "chipRewardMult": 1.35
+    },
+    {
+      "level": 2,
+      "name": "A2 裂变狂潮",
+      "description": "敌血 +55%，每波额外 +2 精英敌，芯片收益 ×1.7。",
+      "enemyHpMult": 1.55,
+      "enemySpeedMult": 1.09,
+      "bossShieldMult": 1.25,
+      "extraElitesPerWave": 2,
+      "startingHpOffset": -5,
+      "rerollBaseExtra": 0,
+      "chipRewardMult": 1.7
+    },
+    {
+      "level": 3,
+      "name": "A3 护盾衰减",
+      "description": "敌血 +82%，核心初始护盾 -12，刷新 +1 金，芯片 ×2.1。",
+      "enemyHpMult": 1.82,
+      "enemySpeedMult": 1.12,
+      "bossShieldMult": 1.38,
+      "extraElitesPerWave": 2,
+      "startingHpOffset": -12,
+      "rerollBaseExtra": 1,
+      "chipRewardMult": 2.1
+    },
+    {
+      "level": 4,
+      "name": "A4 终极熔断",
+      "description": "敌血 +115%，Boss 护盾 +40%，终极策略考验，芯片 ×2.5。",
+      "enemyHpMult": 2.15,
+      "enemySpeedMult": 1.15,
+      "bossShieldMult": 1.4,
+      "extraElitesPerWave": 3,
+      "startingHpOffset": -16,
+      "rerollBaseExtra": 1,
+      "chipRewardMult": 2.5
+    }
+  ],
+  "modules": {
+    "laser": { "cost": 4, "baseDamage": 18, "baseFireRate": 1.25, "baseCritChance": 0.12, "baseRange": 1.08 },
+    "arc": { "cost": 4, "baseDamage": 15.2, "baseFireRate": 1.08, "baseCritChance": 0.1, "baseRange": 1.04 },
+    "frost": { "cost": 4, "baseDamage": 13.5, "baseFireRate": 0.94, "baseCritChance": 0.08, "baseRange": 1.0 },
+    "orbit": { "cost": 5, "baseDamage": 17.5, "baseFireRate": 1.14, "baseCritChance": 0.14, "baseRange": 0.72 },
+    "pulse": { "cost": 5, "baseDamage": 36, "baseFireRate": 0.65, "baseCritChance": 0.12, "baseRange": 1.05 },
+    "siphon": { "cost": 5, "baseDamage": 20.5, "baseFireRate": 0.96, "baseCritChance": 0.18, "baseRange": 1.12 },
+    "prism": { "cost": 5, "splitByTier": [1, 2, 3, 4], "dmgByTier": [0.2, 0.35, 0.55, 0.85] },
+    "overclock": { "cost": 5, "rateByTier": [0.35, 0.65, 1.05, 1.6] },
+    "capacitor": { "cost": 5, "baseDamage": 58, "critByTier": [0.15, 0.28, 0.44, 0.65] },
+    "bank": { "cost": 5, "yieldByTier": [4, 9, 17, 30] },
+    "relay": { "cost": 5, "echoByTier": [0.45, 0.68, 0.95, 1.3] },
+    "gravity": { "cost": 5, "globalSlowByTier": [0.08, 0.13, 0.2, 0.28], "slowBonusDmgByTier": [0.22, 0.4, 0.64, 0.96] }
+  },
+  "enemies": {
+    "runner": { "baseHp": 25, "baseShield": 0, "speed": 0.132, "radius": 0.025, "reward": 0, "coreDamage": 7 },
+    "tank": { "baseHp": 76, "baseShield": 0, "speed": 0.072, "radius": 0.036, "reward": 1, "coreDamage": 14 },
+    "splitter": { "baseHp": 42, "baseShield": 0, "speed": 0.102, "radius": 0.031, "reward": 1, "coreDamage": 10 },
+    "shielder": { "baseHp": 36, "baseShield": 40, "speed": 0.096, "radius": 0.031, "reward": 1, "coreDamage": 11 },
+    "rusher": { "baseHp": 22, "baseShield": 0, "speed": 0.185, "radius": 0.023, "reward": 1, "coreDamage": 8 },
+    "swarm": { "baseHp": 13, "baseShield": 0, "speed": 0.15, "radius": 0.019, "reward": 0, "coreDamage": 4 },
+    "healer": { "baseHp": 50, "baseShield": 15, "speed": 0.086, "radius": 0.03, "reward": 1, "coreDamage": 9 },
+    "armored": { "baseHp": 90, "baseShield": 0, "speed": 0.068, "radius": 0.038, "reward": 2, "coreDamage": 15 },
+    "phaser": { "baseHp": 34, "baseShield": 18, "speed": 0.112, "radius": 0.027, "reward": 1, "coreDamage": 10 },
+    "leech": { "baseHp": 42, "baseShield": 12, "speed": 0.122, "radius": 0.028, "reward": 1, "coreDamage": 18 },
+    "carrier": { "baseHp": 108, "baseShield": 28, "speed": 0.06, "radius": 0.042, "reward": 2, "coreDamage": 16 },
+    "boss_overlord": { "baseHp": 380, "baseShield": 120, "speed": 0.046, "radius": 0.06, "reward": 8, "coreDamage": 22 },
+    "boss_bastion": { "baseHp": 620, "baseShield": 340, "speed": 0.042, "radius": 0.064, "reward": 10, "coreDamage": 28 },
+    "boss_prism": { "baseHp": 840, "baseShield": 320, "speed": 0.05, "radius": 0.066, "reward": 12, "coreDamage": 32 },
+    "boss_phantom": { "baseHp": 680, "baseShield": 260, "speed": 0.062, "radius": 0.062, "reward": 12, "coreDamage": 30 },
+    "boss_singularity": { "baseHp": 960, "baseShield": 420, "speed": 0.048, "radius": 0.07, "reward": 15, "coreDamage": 36 }
+  }
+}

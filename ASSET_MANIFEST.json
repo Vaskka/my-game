@@ -1,0 +1,47 @@
+{
+  "version": "1.2.0",
+  "updatedAt": "2026-12-17",
+  "project": "HEX-CORE: OVERCLOCK (九格核心：过载)",
+  "steamAiDisclosureSummary": {
+    "containsAiGeneratedAssets": false,
+    "notes": "100% procedural Canvas 2D geometric vector graphics and runtime Web Audio synthesized sound effects. Zero external image/audio files and zero player-facing AI-generated assets."
+  },
+  "assets": [
+    {
+      "id": "hexcore-procedural-vectors",
+      "path": "packages/engine/src/hexcore/shapes.ts",
+      "type": "procedural-graphics",
+      "source": "in-house-code",
+      "license": "Proprietary (Project Author)",
+      "aiGenerated": false,
+      "notes": "Procedural geometric shapes for all 12 modules (Lv.1-Lv.4), Center Core, all 16 enemy archetypes (11 regular/elite + 5 distinct Bosses), animated circuit traces, and laser/arc/frost/pulse/siphon VFX."
+    },
+    {
+      "id": "hexcore-procedural-ui",
+      "path": "packages/engine/src/hexcore/hexCoreApp.ts",
+      "type": "procedural-ui",
+      "source": "in-house-code",
+      "license": "Proprietary (Project Author)",
+      "aiGenerated": false,
+      "notes": "100% Pure Canvas 2D responsive HUD, 3-step zero-popup onboarding arrows, shop cards, protocol draft overlay, multi-slot title hub, and end-run modals."
+    },
+    {
+      "id": "hexcore-meta-modals",
+      "path": "packages/engine/src/hexcore/metaModals.ts",
+      "type": "procedural-ui",
+      "source": "in-house-code",
+      "license": "Proprietary (Project Author)",
+      "aiGenerated": false,
+      "notes": "100% Pure Canvas 2D paginated modals for the 16-node Permanent Meta Tech Tree, 64-entry Codex (12 modules / 36 protocols / 16 enemies), and 20 Career Achievements."
+    },
+    {
+      "id": "hexcore-procedural-audio",
+      "path": "packages/platform-web/src/webAdapter.ts",
+      "type": "procedural-audio",
+      "source": "in-house-code",
+      "license": "Proprietary (Project Author)",
+      "aiGenerated": false,
+      "notes": "Runtime Web Audio synthesizer producing 18 distinct SFX cues (laser, arc, frost, orbit, pulse, siphon, nova, merge chord, boss kill, breaker EMP, achievement fanfare, UI feedback)."
+    }
+  ]
+}
