@@ -27,6 +27,7 @@ import {
   type Canvas2DContextLike,
   type DropPreview,
   type GameState,
+  type GridCell,
   type IPlatformHost,
   type KeyInputEvent,
   type ModuleKind,
@@ -1511,8 +1512,17 @@ export class HexCoreApp {
       fillRoundedRect(ctx, inset, 8, bg);
       strokeRoundedRect(ctx, inset, 8, border, lw);
 
-      // Subtle empty-slot hint tag when selecting a card
-      if (cellHintTag && !cell.module) {
+      const guidedStep1Target =
+        this.state.phase === 'prep' && this.state.onboardingStep === 1
+          ? this.getOnboardingStep1TargetCell()
+          : undefined;
+      const isGuidedStep1Cell =
+        guidedStep1Target !== undefined &&
+        guidedStep1Target.col === cell.col &&
+        guidedStep1Target.row === cell.row;
+
+      // Subtle empty-slot hint tag when selecting a card (skip on guided Step 2 cell which renders '放这里!')
+      if (cellHintTag && !cell.module && !isGuidedStep1Cell) {
         ctx.fillStyle = cellHintTag.color;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -2514,6 +2524,26 @@ export class HexCoreApp {
     return null;
   }
 
+  private getOnboardingStep1TargetCell(): GridCell | undefined {
+    const prismIdx = this.state.shop.findIndex((o) => !o.purchased && o.kind === 'prism');
+    if (prismIdx < 0) return undefined;
+    let adjEmpty = getCell(this.state.grid, 1, 1);
+    if (adjEmpty && !adjEmpty.module && adjEmpty.unlocked) {
+      return adjEmpty;
+    }
+    const weaponCell = this.state.grid.find(
+      (c) => c.module && MODULE_CATALOG[c.module.kind].category === 'weapon',
+    );
+    if (!weaponCell) return undefined;
+    for (const [dc, dr] of ORTHOGONAL_DIRS) {
+      const cand = getCell(this.state.grid, weaponCell.col + dc, weaponCell.row + dr);
+      if (cand && cand.unlocked && !cand.isCore && !cand.module) {
+        return cand;
+      }
+    }
+    return undefined;
+  }
+
   private getOnboardingSkipRect(): Rect | null {
     if (this.state.phase !== 'prep' || this.state.onboardingStep >= 3) {
       return null;
@@ -2568,22 +2598,7 @@ export class HexCoreApp {
     } else if (step === 1) {
       stepTitle = '② 教程 2/3：把【折射棱镜(辅助)】放到激光塔旁空位 → 激光变双道！';
       const prismIdx = this.state.shop.findIndex((o) => !o.purchased && o.kind === 'prism');
-      const weaponCell = this.state.grid.find(
-        (c) => c.module && MODULE_CATALOG[c.module.kind].category === 'weapon',
-      );
-      let adjEmpty = getCell(this.state.grid, 1, 1);
-      if (adjEmpty?.module || !adjEmpty?.unlocked) {
-        adjEmpty = undefined;
-        if (weaponCell) {
-          for (const [dc, dr] of ORTHOGONAL_DIRS) {
-            const cand = getCell(this.state.grid, weaponCell.col + dc, weaponCell.row + dr);
-            if (cand && cand.unlocked && !cand.isCore && !cand.module) {
-              adjEmpty = cand;
-              break;
-            }
-          }
-        }
-      }
+      const adjEmpty = this.getOnboardingStep1TargetCell();
       if (prismIdx >= 0 && adjEmpty) {
         const cardRect = this.layout.shopCards[prismIdx]!;
         const targetRect = getCellRect(this.layout, adjEmpty.col, adjEmpty.row);

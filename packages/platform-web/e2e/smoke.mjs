@@ -230,15 +230,16 @@ async function runPlaythrough(browser, url, opts) {
   await page.mouse.click(c21.x, c21.y);
   await page.waitForTimeout(140);
 
+  // Step 2: Click Shop card 1 (Prism), capture screenshot while Prism is actively selected (checks no '放这里!'/'连线位' overlap!), then place at (1,1)!
+  const prismCard = centerOf(snap.buttons.shopCards[1]);
+  await page.mouse.click(prismCard.x, prismCard.y);
+  await page.waitForTimeout(100);
+
   if (opts.captureAll) {
     screenshots.guide2 = path.join(artifactsDir, `phase2-${opts.name}-guide2.png`);
     await page.screenshot({ path: screenshots.guide2 });
   }
 
-  // Step 2: Click Shop card 1 (Prism) and click cell (1,1) next to Lv.2 Laser!
-  const prismCard = centerOf(snap.buttons.shopCards[1]);
-  await page.mouse.click(prismCard.x, prismCard.y);
-  await page.waitForTimeout(80);
   const c11 = cellCenter(snap, 1, 1);
   await page.mouse.click(c11.x, c11.y);
   await page.waitForTimeout(140);
