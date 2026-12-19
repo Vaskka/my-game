@@ -1,0 +1,31 @@
+[package]
+name = "hex-core-overclock"
+version = "1.0.0"
+description = "HEX-CORE: OVERCLOCK — Pure Canvas 2D Circuit-Building Roguelite Tower Defense"
+authors = ["Vaskka"]
+edition = "2021"
+
+[lib]
+name = "hex_core_overclock_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+steamworks = { version = "0.11", optional = true }
+
+[features]
+default = []
+# Enable with `cargo build --features steamworks` once Steamworks SDK redistributables are linked
+steamworks = ["dep:steamworks"]
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

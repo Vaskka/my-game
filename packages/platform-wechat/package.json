@@ -1,0 +1,14 @@
+{
+  "name": "@my-game/platform-wechat",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "build:wechat": "node scripts/buildWechat.mjs"
+  },
+  "dependencies": {
+    "@my-game/core": "*",
+    "@my-game/engine": "*"
+  }
+}

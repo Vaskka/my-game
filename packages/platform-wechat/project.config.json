@@ -1,0 +1,31 @@
+{
+  "description": "《九格核心过载》微信小游戏工程配置（纯 Canvas 2D + 纯 IAA 激励视频变现）",
+  "packOptions": {
+    "ignore": [
+      { "type": "file", "value": ".eslintrc.js" },
+      { "type": "glob", "value": "**/*.map" }
+    ]
+  },
+  "setting": {
+    "urlCheck": true,
+    "es6": true,
+    "enhance": true,
+    "postcss": false,
+    "preloadBackgroundData": false,
+    "minified": true,
+    "newFeature": true,
+    "autoAudits": false,
+    "checkInvalidKey": true,
+    "uploadWithSourceMap": false,
+    "babelSetting": {
+      "ignore": [],
+      "disablePlugins": [],
+      "outputPath": ""
+    }
+  },
+  "compileType": "game",
+  "libVersion": "3.3.5",
+  "appid": "wx4aeb4234acfbba06",
+  "projectname": "hex-core-overclock-wechat",
+  "condition": {}
+}

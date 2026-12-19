@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { Canvas2DContextLike, CanvasLike, IPlatformHost, ViewportInfo } from '@my-game/core';
+import type { BgmMode, Canvas2DContextLike, CanvasLike, IPlatformHost, ViewportInfo } from '@my-game/core';
 import {
   computeHexCoreLayout,
+  computeMetaModalLayout,
   getCellRect,
   HexCoreApp,
   pointInRect,
@@ -192,6 +193,133 @@ describe('@my-game/engine Hex-Core Pure Canvas 2D layouts & interactions', () =>
 
     hooks.frame?.(100);
     hooks.frame?.(140);
+
+    // Clicking Restart opens confirmation modal & pauses without resetting progress!
+    const beforeRestart = app.getSnapshot();
+    expect(beforeRestart.phase).toBe('combat');
+    expect(beforeRestart.buttons.restartBtn.x + beforeRestart.buttons.restartBtn.width).toBeLessThan(
+      beforeRestart.viewport.width * 0.45,
+    );
+    const rb = beforeRestart.buttons.restartBtn;
+    hooks.pointer?.({ type: 'down', x: rb.x + rb.width / 2, y: rb.y + rb.height / 2, pointerId: 2 });
+    hooks.pointer?.({ type: 'up', x: rb.x + rb.width / 2, y: rb.y + rb.height / 2, pointerId: 2 });
+    const pausedSnap = app.getSnapshot();
+    expect(pausedSnap.restartConfirmOpen).toBe(true);
+    expect(pausedSnap.phase).toBe('combat');
+    expect(pausedSnap.moduleCount).toBe(2);
+
+    // Clicking Cancel resumes safely without losing state
+    const cb = pausedSnap.buttons.restartConfirmCancel;
+    hooks.pointer?.({ type: 'down', x: cb.x + cb.width / 2, y: cb.y + cb.height / 2, pointerId: 3 });
+    hooks.pointer?.({ type: 'up', x: cb.x + cb.width / 2, y: cb.y + cb.height / 2, pointerId: 3 });
+    expect(app.getSnapshot().restartConfirmOpen).toBe(false);
+    expect(app.getSnapshot().moduleCount).toBe(2);
+
+    // Clicking Restart -> Confirm resets cleanly to Wave 1 Prep
+    hooks.pointer?.({ type: 'down', x: rb.x + rb.width / 2, y: rb.y + rb.height / 2, pointerId: 4 });
+    hooks.pointer?.({ type: 'up', x: rb.x + rb.width / 2, y: rb.y + rb.height / 2, pointerId: 4 });
+    const ob = app.getSnapshot().buttons.restartConfirmOk;
+    hooks.pointer?.({ type: 'down', x: ob.x + ob.width / 2, y: ob.y + ob.height / 2, pointerId: 5 });
+    hooks.pointer?.({ type: 'up', x: ob.x + ob.width / 2, y: ob.y + ob.height / 2, pointerId: 5 });
+    expect(app.getSnapshot().restartConfirmOpen).toBe(false);
+    expect(app.getSnapshot().phase).toBe('prep');
+    expect(app.getSnapshot().wave).toBe(1);
+
     app.destroy();
+  });
+
+  it('validates Title Hub & Settings modal bounds across all 4 resolutions and drives adaptive BGM modes', () => {
+    for (const vp of targetViewports) {
+      const layout = computeHexCoreLayout(vp);
+      const titleBtns = [
+        ...layout.titleSlotBtns,
+        layout.titleAscPrevBtn,
+        layout.titleAscNextBtn,
+        layout.titleStartBtn,
+        layout.titleContinueBtn,
+        layout.titleDailyBtn,
+        layout.titleTechBtn,
+        layout.titleCodexBtn,
+        layout.titleAchBtn,
+        layout.titleSettingsBtn,
+      ];
+      for (const b of titleBtns) {
+        expect(b.x).toBeGreaterThanOrEqual(0);
+        expect(b.y).toBeGreaterThanOrEqual(0);
+        expect(b.x + b.width).toBeLessThanOrEqual(vp.width + 0.5);
+        expect(b.y + b.height).toBeLessThanOrEqual(vp.height + 0.5);
+      }
+      for (let i = 0; i < titleBtns.length; i += 1) {
+        for (let j = i + 1; j < titleBtns.length; j += 1) {
+          expect(rectsOverlap(titleBtns[i]!, titleBtns[j]!)).toBe(false);
+        }
+      }
+
+      const settingsLayout = computeMetaModalLayout(vp, { kind: 'settings', codexTab: 'modules', page: 0 });
+      expect(settingsLayout.panelRect.x).toBeGreaterThanOrEqual(0);
+      expect(settingsLayout.panelRect.y).toBeGreaterThanOrEqual(0);
+      expect(settingsLayout.panelRect.x + settingsLayout.panelRect.width).toBeLessThanOrEqual(vp.width + 0.5);
+      expect(settingsLayout.panelRect.y + settingsLayout.panelRect.height).toBeLessThanOrEqual(vp.height + 0.5);
+      expect(settingsLayout.settingsBgmBtns.length).toBe(5);
+      expect(settingsLayout.settingsSfxBtns.length).toBe(5);
+      expect(settingsLayout.settingsShakeBtns.length).toBe(3);
+    }
+
+    const ctx = createMockContext();
+    const canvas: CanvasLike = { width: 0, height: 0, getContext: () => ctx };
+    const bgmTransitions: BgmMode[] = [];
+    const hooks: {
+      pointer: ((e: { type: 'down' | 'move' | 'up' | 'cancel'; x: number; y: number; pointerId: number }) => void) | null;
+      key: ((e: { type: 'down' | 'up'; code: string; key: string }) => void) | null;
+    } = { pointer: null, key: null };
+
+    const host: IPlatformHost = {
+      edition: 'steam_premium',
+      isAdEnabled: false,
+      getCanvas: () => canvas,
+      getViewport: () => ({ width: 1280, height: 800, dpr: 1, orientation: 'landscape' }),
+      storageGet: async () => null,
+      storageSet: async () => undefined,
+      playAudio: () => undefined,
+      setBgmMode: (mode) => bgmTransitions.push(mode),
+      setAudioSettings: () => undefined,
+      showRewardedAd: async () => ({ completed: false }),
+      unlockAchievement: async () => undefined,
+      now: () => 0,
+      requestFrame: () => 1,
+      cancelFrame: () => undefined,
+      onPointer: (l) => {
+        hooks.pointer = l;
+        return () => {
+          hooks.pointer = null;
+        };
+      },
+      onKey: (l) => {
+        hooks.key = l;
+        return () => {
+          hooks.key = null;
+        };
+      },
+      onResize: () => () => undefined,
+    };
+
+    const app = new HexCoreApp(host, { seed: 42, startInTitle: true });
+    app.start();
+    expect(bgmTransitions[bgmTransitions.length - 1]).toBe('title');
+
+    // Open Settings modal from Title Hub
+    const setBtn = app.getSnapshot().buttons.titleSettings;
+    hooks.pointer?.({ type: 'down', x: setBtn.x + 10, y: setBtn.y + 10, pointerId: 1 });
+    expect(app.getSnapshot().metaModal).toBe('settings');
+    hooks.key?.({ type: 'down', code: 'Escape', key: 'Escape' });
+    expect(app.getSnapshot().metaModal).toBe('none');
+
+    // Start run -> prep -> combat -> destroy (off)
+    hooks.key?.({ type: 'down', code: 'Space', key: ' ' });
+    expect(bgmTransitions[bgmTransitions.length - 1]).toBe('prep');
+    hooks.key?.({ type: 'down', code: 'Space', key: ' ' });
+    expect(bgmTransitions[bgmTransitions.length - 1]).toBe('combat');
+    app.destroy();
+    expect(bgmTransitions[bgmTransitions.length - 1]).toBe('off');
   });
 });

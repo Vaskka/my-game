@@ -12,6 +12,8 @@
     "build": "vite build",
     "preview": "vite preview --port 4174 --strictPort",
     "typecheck": "tsc -p tsconfig.json",
-    "e2e:smoke": "node e2e/smoke.mjs"
+    "e2e:smoke": "node e2e/smoke.mjs",
+    "e2e:visual": "node e2e/visualAudit.mjs",
+    "e2e:i18n": "node e2e/i18nAudit.mjs"
   }
 }

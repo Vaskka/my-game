@@ -5,6 +5,7 @@ export const CENTER_COL = 2;
 export const CENTER_ROW = 2;
 export const MAX_MODULE_TIER = 4;
 export const CAMPAIGN_WAVES = 12;
+export const DEMO_CAMPAIGN_WAVES = 8;
 export const MAX_ASCENSION = 4;
 export const MATRIX_HALF_EXTENT = 0.53;
 export const SHIELD_RADIUS = 0.6;

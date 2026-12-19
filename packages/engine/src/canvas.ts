@@ -1,4 +1,4 @@
-import type { Canvas2DContextLike, CanvasLike, ViewportInfo } from '@my-game/core';
+import type { Canvas2DContextLike, CanvasGradientLike, CanvasLike, ViewportInfo } from '@my-game/core';
 
 export interface Rect {
   readonly x: number;
@@ -52,7 +52,7 @@ export function fillRoundedRect(
   ctx: Canvas2DContextLike,
   rect: Rect,
   radius: number,
-  fillStyle: string,
+  fillStyle: string | CanvasGradientLike,
 ): void {
   traceRoundedRect(ctx, rect.x, rect.y, rect.width, rect.height, radius);
   ctx.fillStyle = fillStyle;
@@ -107,19 +107,48 @@ export function wrapCanvasText(
   const family = 'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif';
   ctx.font = `${fontWeight} ${fontSize}px ${family}`;
   const lines: string[] = [];
-  const noLineStart = new Set(['。', '，', '、', '）', ')', '！', '!', '%', '：', ':']);
+  const noLineStart = new Set([
+    '.',
+    ',',
+    ';',
+    ':',
+    '!',
+    '?',
+    ')',
+    ']',
+    '%',
+    '。',
+    '，',
+    '、',
+    '·',
+    '・',
+    '）',
+    '！',
+    '？',
+    '：',
+  ]);
+  // Keep Latin words, numbers, and attached punctuation atomic; split CJK chars & whitespace cleanly
+  const tokens = text.match(/([A-Za-z0-9%+\-./':;!?&]+|\s+|[^\sA-Za-z0-9%+\-./':;!?&])/g) ?? [text];
   let current = '';
 
-  for (const ch of text) {
-    const candidate = current + ch;
-    if (current.length > 0 && ctx.measureText(candidate).width > maxWidth && !noLineStart.has(ch)) {
+  for (const tok of tokens) {
+    if (/^\s+$/.test(tok)) {
+      if (current.length > 0) {
+        current += ' ';
+      }
+      continue;
+    }
+
+    const candidate = current + tok;
+    const isPunctuation = tok.length === 1 && noLineStart.has(tok);
+    if (current.length > 0 && ctx.measureText(candidate).width > maxWidth && !isPunctuation) {
       lines.push(current.trimEnd());
-      current = ch === ' ' ? '' : ch;
+      current = tok;
     } else {
       current = candidate;
     }
   }
-  if (current.length > 0) {
+  if (current.trim().length > 0) {
     lines.push(current.trimEnd());
   }
   return lines;

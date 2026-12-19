@@ -1,17 +1,20 @@
+import type { EditionType } from '../platform.js';
 import type { SeededRng } from '../rng.js';
 import balanceConfig from './balanceConfig.json' with { type: 'json' };
-import type {
-  AchievementDef,
-  AscensionDef,
-  EnemyDef,
-  EnemyKind,
-  ModuleDef,
-  ModuleKind,
-  ModuleTier,
-  ProtocolDef,
-  SpawnEntry,
-  TechBranch,
-  TechNodeDef,
+import {
+  CAMPAIGN_WAVES,
+  DEMO_CAMPAIGN_WAVES,
+  type AchievementDef,
+  type AscensionDef,
+  type EnemyDef,
+  type EnemyKind,
+  type ModuleDef,
+  type ModuleKind,
+  type ModuleTier,
+  type ProtocolDef,
+  type SpawnEntry,
+  type TechBranch,
+  type TechNodeDef,
 } from './types.js';
 
 export const BALANCE_CONFIG = balanceConfig;
@@ -46,6 +49,25 @@ export const ASCENSION_CATALOG: readonly AscensionDef[] = balanceConfig.ascensio
 export function getAscensionDef(difficulty: number): AscensionDef {
   const clamped = Math.max(0, Math.min(ASCENSION_CATALOG.length - 1, Math.trunc(difficulty)));
   return ASCENSION_CATALOG[clamped]!;
+}
+
+export const DEMO_MODULE_KINDS: readonly ModuleKind[] = [
+  'laser',
+  'arc',
+  'frost',
+  'orbit',
+  'prism',
+  'overclock',
+  'capacitor',
+  'bank',
+];
+
+export function getCampaignWaves(edition: EditionType): number {
+  return edition === 'steam_demo' ? DEMO_CAMPAIGN_WAVES : CAMPAIGN_WAVES;
+}
+
+export function getAvailableModuleKinds(edition: EditionType): readonly ModuleKind[] {
+  return edition === 'steam_demo' ? DEMO_MODULE_KINDS : MODULE_KINDS;
 }
 
 export const MODULE_KINDS: readonly ModuleKind[] = [

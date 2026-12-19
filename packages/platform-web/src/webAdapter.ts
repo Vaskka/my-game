@@ -1,5 +1,7 @@
 import type {
   AudioPlayOptions,
+  AudioSettings,
+  BgmMode,
   CanvasLike,
   EditionType,
   IPlatformHost,
@@ -10,12 +12,38 @@ import type {
   ViewportInfo,
 } from '@my-game/core';
 
+// D Dorian / Dark Precision Synth note frequencies (Hz)
+const BASS_SEQ_CALM = [73.42, 73.42, 87.31, 87.31, 98.0, 98.0, 82.41, 87.31]; // D2, F2, G2, E2/F2
+const BASS_SEQ_BOSS = [73.42, 146.83, 73.42, 130.81, 87.31, 174.61, 82.41, 164.81]; // Driving octave pulse
+const ARP_SEQ_PREP = [293.66, 0, 440.0, 0, 349.23, 0, 523.25, 0, 329.63, 0, 440.0, 0, 392.0, 0, 587.33, 0];
+const ARP_SEQ_COMBAT = [
+  293.66, 349.23, 440.0, 523.25,
+  440.0, 349.23, 392.0, 587.33,
+  329.63, 440.0, 523.25, 659.25,
+  587.33, 440.0, 392.0, 349.23,
+];
+const ARP_SEQ_BOSS = [
+  293.66, 311.13, 440.0, 587.33,
+  293.66, 440.0, 622.25, 587.33,
+  349.23, 440.0, 523.25, 698.46,
+  659.25, 587.33, 440.0, 311.13,
+];
+
 export class WebPlatformAdapter implements IPlatformHost {
   public readonly edition: EditionType;
   public readonly isAdEnabled: boolean;
 
   private readonly canvas: HTMLCanvasElement;
   private audioCtx: AudioContext | null = null;
+  private bgmMode: BgmMode = 'off';
+  private audioSettings: AudioSettings = {
+    muted: false,
+    sfxVolume: 0.75,
+    bgmVolume: 0.5,
+  };
+  private bgmTimer: number | null = null;
+  private bgmStep = 0;
+  private bgmNextNoteTime = 0;
 
   constructor(canvas: HTMLCanvasElement, edition: EditionType = 'web_playtest') {
     this.canvas = canvas;
@@ -55,20 +83,205 @@ export class WebPlatformAdapter implements IPlatformHost {
     }
   }
 
-  public playAudio(id: string, opts?: AudioPlayOptions): void {
+  private ensureAudioContext(): AudioContext | null {
     try {
       const AudioCtx = window.AudioContext;
-      if (!AudioCtx) return;
+      if (!AudioCtx) return null;
       if (!this.audioCtx) {
         this.audioCtx = new AudioCtx();
       }
       if (this.audioCtx.state === 'suspended') {
         void this.audioCtx.resume();
       }
+      return this.audioCtx;
+    } catch {
+      return null;
+    }
+  }
 
-      const now = this.audioCtx.currentTime;
+  public setAudioSettings(settings: AudioSettings): void {
+    this.audioSettings = {
+      muted: Boolean(settings.muted),
+      sfxVolume: Math.max(0, Math.min(1, settings.sfxVolume)),
+      bgmVolume: Math.max(0, Math.min(1, settings.bgmVolume)),
+    };
+    this.syncBgmScheduler();
+  }
+
+  public setBgmMode(mode: BgmMode): void {
+    if (this.bgmMode === mode) return;
+    this.bgmMode = mode;
+    this.syncBgmScheduler();
+  }
+
+  private syncBgmScheduler(): void {
+    const shouldPlay =
+      this.bgmMode !== 'off' &&
+      !this.audioSettings.muted &&
+      this.audioSettings.bgmVolume > 0.01;
+
+    if (!shouldPlay) {
+      if (this.bgmTimer !== null) {
+        window.clearInterval(this.bgmTimer);
+        this.bgmTimer = null;
+      }
+      return;
+    }
+
+    if (this.bgmTimer === null) {
+      this.bgmNextNoteTime = this.audioCtx ? this.audioCtx.currentTime + 0.06 : 0;
+      this.bgmTimer = window.setInterval(() => this.tickBgmScheduler(), 90);
+    }
+  }
+
+  private tickBgmScheduler(): void {
+    if (
+      this.bgmMode === 'off' ||
+      this.audioSettings.muted ||
+      this.audioSettings.bgmVolume <= 0.01
+    ) {
+      return;
+    }
+    const ctx = this.audioCtx;
+    if (!ctx || ctx.state !== 'running') {
+      return;
+    }
+
+    const bpm = this.bgmMode === 'boss' ? 124 : this.bgmMode === 'combat' ? 114 : 96;
+    const stepDur = 60 / bpm / 2; // 8th-note grid
+
+    if (this.bgmNextNoteTime < ctx.currentTime - 0.15) {
+      this.bgmNextNoteTime = ctx.currentTime + 0.04;
+    }
+
+    while (this.bgmNextNoteTime < ctx.currentTime + 0.22) {
+      this.scheduleBgmStep(ctx, this.bgmStep, this.bgmNextNoteTime, stepDur);
+      this.bgmNextNoteTime += stepDur;
+      this.bgmStep = (this.bgmStep + 1) % 32;
+    }
+  }
+
+  private scheduleBgmStep(
+    ctx: AudioContext,
+    step: number,
+    time: number,
+    stepDur: number,
+  ): void {
+    const masterGain = this.audioSettings.bgmVolume * 0.085;
+    if (masterGain <= 0.0005) return;
+
+    const mode = this.bgmMode;
+    const stepInBar = step % 16;
+    const bassIdx = Math.floor(step / 4) % 8;
+
+    // 1. Warm Lowpass Sub-Bass Pulse
+    const playBass =
+      mode === 'boss'
+        ? step % 2 === 0
+        : mode === 'combat'
+          ? step % 4 === 0 || step % 16 === 10
+          : step % 8 === 0;
+
+    if (playBass) {
+      const freq =
+        mode === 'boss'
+          ? BASS_SEQ_BOSS[step % BASS_SEQ_BOSS.length]!
+          : BASS_SEQ_CALM[bassIdx]!;
+      const osc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+      osc.type = mode === 'boss' ? 'sawtooth' : 'triangle';
+      osc.frequency.setValueAtTime(freq, time);
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(mode === 'boss' ? 420 : mode === 'combat' ? 340 : 250, time);
+      const dur = mode === 'boss' ? stepDur * 1.4 : stepDur * 3.2;
+      const peak = masterGain * (mode === 'boss' ? 0.95 : mode === 'combat' ? 0.85 : 0.65);
+      gain.gain.setValueAtTime(0.0001, time);
+      gain.gain.linearRampToValueAtTime(peak, time + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(time);
+      osc.stop(time + dur + 0.02);
+    }
+
+    // 2. Precision Circuit Arpeggio Layer
+    const arpSeq =
+      mode === 'boss' ? ARP_SEQ_BOSS : mode === 'combat' ? ARP_SEQ_COMBAT : ARP_SEQ_PREP;
+    const arpFreq = arpSeq[stepInBar] ?? 0;
+    if (arpFreq > 0 && (mode !== 'title' || step % 4 === 0)) {
+      const osc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+      osc.type = mode === 'boss' ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(arpFreq, time);
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(
+        mode === 'boss' ? 1850 : mode === 'combat' ? 1350 : mode === 'prep' ? 820 : 640,
+        time,
+      );
+      const dur = mode === 'combat' || mode === 'boss' ? stepDur * 0.85 : stepDur * 1.65;
+      const peak =
+        masterGain *
+        (mode === 'boss' ? 0.52 : mode === 'combat' ? 0.44 : mode === 'prep' ? 0.32 : 0.25);
+      gain.gain.setValueAtTime(0.0001, time);
+      gain.gain.linearRampToValueAtTime(peak, time + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(time);
+      osc.stop(time + dur + 0.02);
+    }
+
+    // 3. Tight Electronic Kick & Precision Tick (Combat & Boss only)
+    if (mode === 'combat' || mode === 'boss') {
+      if (step % 4 === 0) {
+        const kick = ctx.createOscillator();
+        const kGain = ctx.createGain();
+        kick.type = 'sine';
+        kick.frequency.setValueAtTime(mode === 'boss' ? 132 : 112, time);
+        kick.frequency.exponentialRampToValueAtTime(38, time + 0.085);
+        kGain.gain.setValueAtTime(masterGain * (mode === 'boss' ? 1.1 : 0.78), time);
+        kGain.gain.exponentialRampToValueAtTime(0.0001, time + 0.11);
+        kick.connect(kGain);
+        kGain.connect(ctx.destination);
+        kick.start(time);
+        kick.stop(time + 0.12);
+      }
+      if (step % 2 === 1) {
+        const tick = ctx.createOscillator();
+        const hp = ctx.createBiquadFilter();
+        const tGain = ctx.createGain();
+        tick.type = 'square';
+        tick.frequency.setValueAtTime(mode === 'boss' ? 2400 : 1950, time);
+        hp.type = 'highpass';
+        hp.frequency.setValueAtTime(1600, time);
+        tGain.gain.setValueAtTime(masterGain * 0.16, time);
+        tGain.gain.exponentialRampToValueAtTime(0.0001, time + 0.028);
+        tick.connect(hp);
+        hp.connect(tGain);
+        tGain.connect(ctx.destination);
+        tick.start(time);
+        tick.stop(time + 0.035);
+      }
+    }
+  }
+
+  public playAudio(id: string, opts?: AudioPlayOptions): void {
+    if (this.audioSettings.muted || this.audioSettings.sfxVolume <= 0.01) {
+      return;
+    }
+    const ctx = this.ensureAudioContext();
+    if (!ctx) return;
+
+    try {
+      const now = ctx.currentTime;
       const pitch = opts?.pitch ?? 1;
-      const baseVol = Math.min(0.18, Math.max(0.015, (opts?.volume ?? 0.28) * 0.24));
+      const baseVol =
+        Math.min(0.2, Math.max(0.012, (opts?.volume ?? 0.28) * 0.26)) *
+        this.audioSettings.sfxVolume;
 
       const playTone = (
         type: OscillatorType,
@@ -78,18 +291,17 @@ export class WebPlatformAdapter implements IPlatformHost {
         delay: number = 0,
         volScale: number = 1,
       ): void => {
-        if (!this.audioCtx) return;
-        const osc = this.audioCtx.createOscillator();
-        const gain = this.audioCtx.createGain();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
         osc.type = type;
         osc.frequency.setValueAtTime(Math.max(40, fStart * pitch), now + delay);
         osc.frequency.exponentialRampToValueAtTime(Math.max(40, fEnd * pitch), now + delay + dur);
-        gain.gain.setValueAtTime(baseVol * volScale, now + delay);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + delay + dur);
+        gain.gain.setValueAtTime(Math.max(0.0002, baseVol * volScale), now + delay);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + delay + dur);
         osc.connect(gain);
-        gain.connect(this.audioCtx.destination);
+        gain.connect(ctx.destination);
         osc.start(now + delay);
-        osc.stop(now + delay + dur + 0.01);
+        osc.stop(now + delay + dur + 0.015);
       };
 
       switch (id) {
@@ -198,7 +410,11 @@ export class WebPlatformAdapter implements IPlatformHost {
       };
     };
 
-    const handleDown = (e: PointerEvent): void => listener(mapPoint(e, 'down'));
+    const handleDown = (e: PointerEvent): void => {
+      this.ensureAudioContext();
+      this.syncBgmScheduler();
+      listener(mapPoint(e, 'down'));
+    };
     const handleMove = (e: PointerEvent): void => listener(mapPoint(e, 'move'));
     const handleUp = (e: PointerEvent): void => listener(mapPoint(e, 'up'));
     const handleCancel = (e: PointerEvent): void => listener(mapPoint(e, 'cancel'));
@@ -213,11 +429,17 @@ export class WebPlatformAdapter implements IPlatformHost {
       window.removeEventListener('pointermove', handleMove);
       window.removeEventListener('pointerup', handleUp);
       window.removeEventListener('pointercancel', handleCancel);
+      if (this.bgmTimer !== null) {
+        window.clearInterval(this.bgmTimer);
+        this.bgmTimer = null;
+      }
     };
   }
 
   public onKey(listener: (event: KeyInputEvent) => void): Unsubscribe {
     const handleDown = (e: KeyboardEvent): void => {
+      this.ensureAudioContext();
+      this.syncBgmScheduler();
       if (e.code === 'Space') {
         e.preventDefault();
       }

@@ -1,5 +1,19 @@
 export type EditionType = 'wechat_iaa' | 'steam_premium' | 'steam_demo' | 'web_playtest';
 
+declare const __HEX_ALLOW_ADS__: boolean | undefined;
+
+/**
+ * Compile-time feature flag for rewarded-ad code paths.
+ * Steam builds replace `__HEX_ALLOW_ADS__` with `false` so Rollup/esbuild
+ * physically strips 100% of ad-related branches and strings from Steam bundles.
+ */
+export const COMPILE_ALLOW_ADS: boolean =
+  typeof __HEX_ALLOW_ADS__ === 'undefined' ? true : __HEX_ALLOW_ADS__;
+
+export type LocaleCode = 'zh-CN' | 'zh-TW' | 'en' | 'ja' | 'ko';
+
+export type AdPlacementKind = 'expand' | 'take_all' | 'revive';
+
 export type ViewportOrientation = 'portrait' | 'landscape';
 
 export interface ViewportInfo {
@@ -7,6 +21,8 @@ export interface ViewportInfo {
   readonly height: number;
   readonly dpr: number;
   readonly orientation: ViewportOrientation;
+  readonly safeTop?: number;
+  readonly safeBottom?: number;
 }
 
 export type CanvasTextAlignLike = 'left' | 'right' | 'center' | 'start' | 'end';
@@ -94,6 +110,14 @@ export interface AudioPlayOptions {
   readonly pitch?: number;
 }
 
+export type BgmMode = 'off' | 'title' | 'prep' | 'combat' | 'boss';
+
+export interface AudioSettings {
+  readonly muted: boolean;
+  readonly sfxVolume: number; // 0..1
+  readonly bgmVolume: number; // 0..1
+}
+
 export interface RewardedAdResult {
   readonly completed: boolean;
   readonly reason?: string;
@@ -113,7 +137,10 @@ export interface IPlatformAdapter {
   storageGet(key: string): Promise<string | null>;
   storageSet(key: string, value: string): Promise<void>;
   playAudio(id: string, opts?: AudioPlayOptions): void;
-  showRewardedAd(placementId: string): Promise<RewardedAdResult>;
+  setBgmMode?(mode: BgmMode): void;
+  setAudioSettings?(settings: AudioSettings): void;
+  showRewardedAd?(placementId: string): Promise<RewardedAdResult>;
+  getAdLabel?(placement: AdPlacementKind, usesLeft: number, locale: LocaleCode): string;
   unlockAchievement(achievementId: string): Promise<void>;
   shareGame?(payload: ShareGamePayload): void;
   openWishlistPage?(): void;

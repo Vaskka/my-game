@@ -293,6 +293,29 @@ async function runPlaythrough(browser, url, opts) {
     throw new Error(`Expected Wave 2 prep after picking protocol: ${JSON.stringify(snap)}`);
   }
 
+  // Capture Wave 2 prep (verifies left-side top bar buttons, big icons, and "锁" shop lock pills)
+  screenshots.wave2Prep = path.join(artifactsDir, `phase5-${opts.name}-wave2-prep.png`);
+  await page.screenshot({ path: screenshots.wave2Prep });
+
+  // Verify Restart confirmation modal pauses safely and Cancel keeps Wave 2 intact
+  const restartCenter = centerOf(snap.buttons.restartBtn);
+  await page.mouse.click(restartCenter.x, restartCenter.y);
+  await page.waitForTimeout(160);
+  snap = await page.evaluate(() => window.__GAME_DEBUG__?.getSnapshot());
+  if (!snap.restartConfirmOpen || snap.wave !== 2) {
+    throw new Error(`Expected restart confirmation modal to open without resetting wave 2: ${JSON.stringify(snap)}`);
+  }
+  screenshots.restartConfirm = path.join(artifactsDir, `phase5-${opts.name}-restart-confirm.png`);
+  await page.screenshot({ path: screenshots.restartConfirm });
+
+  const cancelCenter = centerOf(snap.buttons.restartConfirmCancel);
+  await page.mouse.click(cancelCenter.x, cancelCenter.y);
+  await page.waitForTimeout(120);
+  snap = await page.evaluate(() => window.__GAME_DEBUG__?.getSnapshot());
+  if (snap.restartConfirmOpen || snap.wave !== 2) {
+    throw new Error(`Expected Cancel to dismiss modal and keep wave 2 intact: ${JSON.stringify(snap)}`);
+  }
+
   if (consoleErrors.length > 0 || pageErrors.length > 0) {
     throw new Error(`Browser errors: console=${JSON.stringify(consoleErrors)} page=${JSON.stringify(pageErrors)}`);
   }

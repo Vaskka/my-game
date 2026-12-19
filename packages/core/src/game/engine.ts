@@ -1,4 +1,4 @@
-import type { EditionType } from '../platform.js';
+import { COMPILE_ALLOW_ADS, type EditionType } from '../platform.js';
 import { SeededRng } from '../rng.js';
 import {
   ACHIEVEMENT_CATALOG,
@@ -7,12 +7,13 @@ import {
   computeEnemyHpScale,
   ENEMY_CATALOG,
   getAscensionDef,
+  getAvailableModuleKinds,
+  getCampaignWaves,
   getExpandCellCost,
   getModuleSellValue,
   getRerollCost,
   getWaveActiveLanes,
   MODULE_CATALOG,
-  MODULE_KINDS,
   PROTOCOL_CATALOG,
 } from './catalog.js';
 import {
@@ -33,7 +34,6 @@ import {
   type BoardSynergySummary,
 } from './synergy.js';
 import {
-  CAMPAIGN_WAVES,
   CENTER_COL,
   CENTER_ROW,
   GRID_SIZE,
@@ -104,8 +104,10 @@ function rollShopOffers(
   startOfferId: number,
   keepLocked: boolean,
   tier2BonusChance: number,
+  edition: EditionType = 'web_playtest',
 ): { readonly offers: readonly ShopOffer[]; readonly nextOfferId: number } {
   const offers: ShopOffer[] = [];
+  const availableKinds = getAvailableModuleKinds(edition);
   let nextId = startOfferId;
 
   if (wave === 1 && !keepLocked) {
@@ -130,7 +132,7 @@ function rollShopOffers(
       offers.push(prev);
       continue;
     }
-    const kind = rng.pick(MODULE_KINDS);
+    const kind = rng.pick(availableKinds);
     const baseTier2 = wave >= 5 ? Math.min(0.28, (wave - 4) * 0.04) : 0;
     const tier2Chance = Math.min(0.45, baseTier2 + tier2BonusChance);
     const tier: 1 | 2 = rng.next() < tier2Chance ? 2 : 1;
@@ -241,8 +243,9 @@ export function createGameState(opts?: CreateGameOptions): GameState {
     : (opts?.seed ?? DEFAULT_SEED);
   const seed = (rawSeed >>> 0) || DEFAULT_SEED;
   const edition: EditionType = opts?.edition ?? 'web_playtest';
-  const isAdEnabled = edition === 'wechat_iaa';
-  const difficulty = Math.max(0, Math.min(MAX_ASCENSION, Math.trunc(opts?.difficulty ?? 0)));
+  const isAdEnabled = COMPILE_ALLOW_ADS && edition === 'wechat_iaa';
+  const maxAllowedDiff = edition === 'steam_demo' ? 0 : MAX_ASCENSION;
+  const difficulty = Math.max(0, Math.min(maxAllowedDiff, Math.trunc(opts?.difficulty ?? 0)));
   const asc = getAscensionDef(difficulty);
 
   const progress = normalizeProgress(opts?.progress);
@@ -278,7 +281,7 @@ export function createGameState(opts?: CreateGameOptions): GameState {
     expandedOuterCount = ext.unlockedCount;
   }
 
-  const rolled = rollShopOffers(1, rng, [], 10, false, metaBonuses.tier2ShopBonusChance);
+  const rolled = rollShopOffers(1, rng, [], 10, false, metaBonuses.tier2ShopBonusChance, edition);
   const startingHp = Math.max(50, 100 + asc.startingHpOffset + metaBonuses.maxHpBonus);
   const startingCredits = BALANCE_CONFIG.starterCredits + metaBonuses.startingCreditsBonus;
 
@@ -432,6 +435,7 @@ function finishDraftIntoNextPrep(state: GameState, rng: SeededRng): GameState {
     state.nextEntityId,
     true,
     state.metaBonuses.tier2ShopBonusChance,
+    state.edition,
   );
 
   const next: GameState = {
@@ -457,6 +461,55 @@ function finishDraftIntoNextPrep(state: GameState, rng: SeededRng): GameState {
 }
 
 export function applyGameAction(state: GameState, action: GameAction): GameState {
+  if (COMPILE_ALLOW_ADS) {
+    if (action.type === 'WECHAT_AD_EXPAND') {
+      if (state.phase !== 'prep' || !state.isAdEnabled || state.highVoltageUsesLeft <= 0) {
+        return state;
+      }
+      const rng = SeededRng.fromState(state.rngState);
+      const res = unlockRandomAdjacentOuterCells(state.grid, 2, rng);
+      if (res.unlockedCount === 0) return state;
+      return {
+        ...state,
+        rngState: rng.getState(),
+        grid: res.grid,
+        expandedOuterCount: state.expandedOuterCount + res.unlockedCount,
+        highVoltageUsesLeft: state.highVoltageUsesLeft - 1,
+        audioQueue: pushAudio(state, { id: 'expand', pitch: 1.25 }),
+      };
+    }
+    if (action.type === 'WECHAT_AD_TAKE_ALL_PROTOCOLS') {
+      if (state.phase !== 'draft' || !state.isAdEnabled || state.overloadContractUsesLeft <= 0) {
+        return state;
+      }
+      const rng = SeededRng.fromState(state.rngState);
+      let nextState: GameState = {
+        ...state,
+        overloadContractUsesLeft: state.overloadContractUsesLeft - 1,
+        overloadContractsTaken: state.overloadContractsTaken + 1,
+      };
+      for (const pid of state.draftChoices) {
+        nextState = applySingleProtocol(nextState, pid, rng);
+      }
+      return finishDraftIntoNextPrep(nextState, rng);
+    }
+    if (action.type === 'WECHAT_AD_REVIVE') {
+      if (state.phase !== 'gameover' || !state.isAdEnabled || state.wechatReviveUsed) {
+        return state;
+      }
+      return {
+        ...state,
+        phase: 'combat',
+        coreHp: state.coreMaxHp,
+        wechatReviveUsed: true,
+        enemies: state.enemies.filter((e) => e.isBoss),
+        waveBannerText: '紧急护盾重启 • 满血再战!',
+        waveBannerMs: 1300,
+        audioQueue: pushAudio(state, { id: 'breaker', pitch: 1.2 }),
+      };
+    }
+  }
+
   switch (action.type) {
     case 'DRAIN_AUDIO': {
       if (state.audioQueue.length === 0) return state;
@@ -477,10 +530,8 @@ export function applyGameAction(state: GameState, action: GameAction): GameState
     }
 
     case 'SET_DIFFICULTY': {
-      const clamped = Math.max(
-        0,
-        Math.min(state.progress.maxAscensionUnlocked, Math.min(MAX_ASCENSION, Math.trunc(action.difficulty))),
-      );
+      const cap = state.edition === 'steam_demo' ? 0 : Math.min(state.progress.maxAscensionUnlocked, MAX_ASCENSION);
+      const clamped = Math.max(0, Math.min(cap, Math.trunc(action.difficulty)));
       return {
         ...state,
         difficulty: clamped,
@@ -548,6 +599,7 @@ export function applyGameAction(state: GameState, action: GameAction): GameState
         state.nextEntityId,
         true,
         state.metaBonuses.tier2ShopBonusChance,
+        state.edition,
       );
       return {
         ...state,
@@ -612,23 +664,6 @@ export function applyGameAction(state: GameState, action: GameAction): GameState
         nextWaveEnemyHpMult: Number((state.nextWaveEnemyHpMult + 0.15).toFixed(2)),
         waveBannerText: `高压扩容 +${res.unlockedCount} 格（下波敌血 +15%）`,
         waveBannerMs: 1300,
-        audioQueue: pushAudio(state, { id: 'expand', pitch: 1.25 }),
-      };
-    }
-
-    case 'WECHAT_AD_EXPAND': {
-      if (state.phase !== 'prep' || !state.isAdEnabled || state.highVoltageUsesLeft <= 0) {
-        return state;
-      }
-      const rng = SeededRng.fromState(state.rngState);
-      const res = unlockRandomAdjacentOuterCells(state.grid, 2, rng);
-      if (res.unlockedCount === 0) return state;
-      return {
-        ...state,
-        rngState: rng.getState(),
-        grid: res.grid,
-        expandedOuterCount: state.expandedOuterCount + res.unlockedCount,
-        highVoltageUsesLeft: state.highVoltageUsesLeft - 1,
         audioQueue: pushAudio(state, { id: 'expand', pitch: 1.25 }),
       };
     }
@@ -976,40 +1011,8 @@ export function applyGameAction(state: GameState, action: GameAction): GameState
       };
     }
 
-    case 'WECHAT_AD_TAKE_ALL_PROTOCOLS': {
-      if (state.phase !== 'draft' || !state.isAdEnabled || state.overloadContractUsesLeft <= 0) {
-        return state;
-      }
-      const rng = SeededRng.fromState(state.rngState);
-      let nextState: GameState = {
-        ...state,
-        overloadContractUsesLeft: state.overloadContractUsesLeft - 1,
-        overloadContractsTaken: state.overloadContractsTaken + 1,
-      };
-      for (const pid of state.draftChoices) {
-        nextState = applySingleProtocol(nextState, pid, rng);
-      }
-      return finishDraftIntoNextPrep(nextState, rng);
-    }
-
-    case 'WECHAT_AD_REVIVE': {
-      if (state.phase !== 'gameover' || !state.isAdEnabled || state.wechatReviveUsed) {
-        return state;
-      }
-      return {
-        ...state,
-        phase: 'combat',
-        coreHp: state.coreMaxHp,
-        wechatReviveUsed: true,
-        enemies: state.enemies.filter((e) => e.isBoss),
-        waveBannerText: '紧急护盾重启 • 满血再战!',
-        waveBannerMs: 1300,
-        audioQueue: pushAudio(state, { id: 'breaker', pitch: 1.2 }),
-      };
-    }
-
     case 'CONTINUE_ENDLESS': {
-      if (state.phase !== 'victory') return state;
+      if (state.phase !== 'victory' || state.edition === 'steam_demo') return state;
       const rng = SeededRng.fromState(state.rngState);
       const choices = rollDraftProtocols(state, rng);
       return {
@@ -1023,6 +1026,9 @@ export function applyGameAction(state: GameState, action: GameAction): GameState
         audioQueue: pushAudio(state, { id: 'merge', pitch: 1.2 }),
       };
     }
+
+    default:
+      return state;
   }
 }
 
@@ -2279,7 +2285,7 @@ export function stepGame(state: GameState, rawDtMs: number, opts?: StepGameOptio
     addAudio({ id: 'wave_clear', pitch: 1, volume: 0.38 });
     score += 120 + state.wave * 40;
 
-    if (!state.endless && state.wave >= CAMPAIGN_WAVES) {
+    if (!state.endless && state.wave >= getCampaignWaves(state.edition)) {
       const flawlessBonus = breakerUsed ? 0 : 35;
       const chipsEarned = Math.round((80 + state.wave * 8 + flawlessBonus) * asc.chipRewardMult);
       const nextAscUnlocked = Math.min(

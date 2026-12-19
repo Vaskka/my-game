@@ -1,0 +1,35 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "HEX-CORE OVERCLOCK",
+  "version": "1.0.0",
+  "identifier": "com.vaskka.hexcore.overclock",
+  "build": {
+    "beforeDevCommand": "npm run dev:full",
+    "devUrl": "http://localhost:4174",
+    "beforeBuildCommand": "npm run build:full",
+    "frontendDist": "../dist-full"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "HEX-CORE: OVERCLOCK",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 960,
+        "minHeight": 640,
+        "resizable": true,
+        "fullscreen": false,
+        "center": true,
+        "backgroundColor": "#080D1A"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all"
+  }
+}

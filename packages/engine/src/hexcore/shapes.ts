@@ -35,6 +35,7 @@ export function drawCoreGlyph(
   hpText: string,
   elapsedMs: number,
   breakerAvailable: boolean,
+  coreLabel: string = '基地',
 ): void {
   const pulse = 0.5 + 0.5 * Math.sin(elapsedMs * 0.004);
   const safeRatio = Math.max(0, Math.min(1, hpRatio));
@@ -72,16 +73,22 @@ export function drawCoreGlyph(
     ctx.fill();
   }
 
-  // Center "基地" caption + HP number (crisp vertical separation even on 360px mobile)
-  ctx.fillStyle = '#94A3B8';
+  // Center "基地" caption + HP number (adaptive vertical separation for tiny 360x640 cells!)
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = `700 ${Math.max(8, Math.round(radius * 0.25))}px ui-sans-serif, system-ui, sans-serif`;
-  ctx.fillText('基地', cx, cy - radius * 0.32);
+  if (radius >= 19) {
+    ctx.fillStyle = '#94A3B8';
+    ctx.font = `700 ${Math.max(7, Math.round(radius * 0.24))}px ui-sans-serif, system-ui, sans-serif`;
+    ctx.fillText(coreLabel, cx, cy - radius * 0.36);
 
-  ctx.fillStyle = '#F8FAFC';
-  ctx.font = `700 ${Math.max(9, Math.round(radius * 0.38))}px ui-monospace, SFMono-Regular, Menlo, monospace`;
-  ctx.fillText(hpText, cx, cy + radius * 0.2);
+    ctx.fillStyle = '#F8FAFC';
+    ctx.font = `700 ${Math.max(9, Math.round(radius * 0.38))}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+    ctx.fillText(hpText, cx, cy + radius * 0.24);
+  } else {
+    ctx.fillStyle = '#F8FAFC';
+    ctx.font = `700 ${Math.max(10, Math.round(radius * 0.56))}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+    ctx.fillText(hpText, cx, cy + 0.5);
+  }
 
   ctx.restore();
 }
@@ -111,18 +118,37 @@ export function drawModuleGlyph(
     ctx.globalAlpha = opts.alpha;
   }
 
-  // Tier 4 Mythic rotating outer aura ring (no shadowBlur!)
+  // Tier 3 & Tier 4 High-Tier Mythic rotating outer aura rings & orbiting sparks (zero shadowBlur!)
   if (tier >= 4) {
-    ctx.strokeStyle = 'rgba(167, 139, 250, 0.72)';
+    ctx.strokeStyle = 'rgba(167, 139, 250, 0.78)';
     ctx.lineWidth = 2;
-    traceRegularPolygon(ctx, cx, cy, radius * 1.12, 8, elapsedMs * 0.0014);
+    traceRegularPolygon(ctx, cx, cy, radius * 1.18, 8, elapsedMs * 0.0014);
     ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.65)';
+    ctx.lineWidth = 1.4;
+    traceRegularPolygon(ctx, cx, cy, radius * 1.04, 4, -elapsedMs * 0.0018);
+    ctx.stroke();
+
+    for (let s = 0; s < 3; s += 1) {
+      const a = elapsedMs * 0.0032 + (s * Math.PI * 2) / 3;
+      const sx = cx + Math.cos(a) * radius * 1.16;
+      const sy = cy + Math.sin(a) * radius * 1.16;
+      ctx.fillStyle = s === 0 ? '#FACC15' : '#38BDF8';
+      ctx.beginPath();
+      ctx.arc(sx, sy, Math.max(1.8, radius * 0.1), 0, Math.PI * 2);
+      ctx.fill();
+    }
   } else if (tier >= 3) {
-    ctx.strokeStyle = 'rgba(245, 158, 11, 0.48)';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius * 1.04, 0, Math.PI * 2);
-    ctx.stroke();
+    ctx.strokeStyle = 'rgba(245, 158, 11, 0.56)';
+    ctx.lineWidth = 1.6;
+    const baseA = elapsedMs * 0.0011;
+    for (let seg = 0; seg < 4; seg += 1) {
+      const startA = baseA + (seg * Math.PI) / 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius * 1.08, startA, startA + Math.PI * 0.32);
+      ctx.stroke();
+    }
   }
 
   // Soft outer glow layer (fast double-stroke, zero shadowBlur)
@@ -613,5 +639,332 @@ export function drawLightningBolt(
   ctx.lineWidth = Math.max(1.2, width * 0.75);
   ctx.stroke();
 
+  ctx.restore();
+}
+
+
+export function drawAmbientCircuitBg(
+  ctx: Canvas2DContextLike,
+  width: number,
+  height: number,
+  elapsedMs: number,
+): void {
+  ctx.save();
+  // Warm midnight-indigo cosmic nebula backdrop (livelier & more inviting than pitch-black!)
+  const bg = ctx.createRadialGradient(
+    width * 0.5,
+    height * 0.28,
+    24,
+    width * 0.5,
+    height * 0.45,
+    Math.max(width, height) * 0.78,
+  );
+  bg.addColorStop(0, '#1B2D56');
+  bg.addColorStop(0.5, '#101A36');
+  bg.addColorStop(1, '#0A1022');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, width, height);
+
+  // Soft glowing arcade bokeh motes drifting gently
+  const motes = [
+    { rx: 0.16, ry: 0.18, r: 44, color: 'rgba(56, 189, 248, 0.08)', speed: 0.0007 },
+    { rx: 0.84, ry: 0.24, r: 52, color: 'rgba(245, 158, 11, 0.075)', speed: 0.0006 },
+    { rx: 0.22, ry: 0.78, r: 48, color: 'rgba(167, 139, 250, 0.075)', speed: 0.00055 },
+    { rx: 0.8, ry: 0.76, r: 42, color: 'rgba(52, 211, 153, 0.07)', speed: 0.00065 },
+  ];
+  for (let i = 0; i < motes.length; i += 1) {
+    const m = motes[i]!;
+    const mx = width * m.rx + Math.sin(elapsedMs * m.speed + i * 2.1) * 18;
+    const my = height * m.ry + Math.cos(elapsedMs * m.speed * 0.85 + i) * 14;
+    const g = ctx.createRadialGradient(mx, my, 2, mx, my, m.r);
+    g.addColorStop(0, m.color);
+    g.addColorStop(1, 'rgba(10, 16, 34, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(mx, my, m.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Subtle starlight speckles
+  ctx.fillStyle = 'rgba(226, 232, 240, 0.24)';
+  for (let i = 0; i < 18; i += 1) {
+    const sx = ((i * 197.3) % 1) * width;
+    const sy = ((i * 313.7 + elapsedMs * 0.000004 * (i % 3 + 1)) % 1) * height;
+    const twinkle = 0.4 + 0.6 * Math.sin(elapsedMs * 0.003 + i * 1.9);
+    ctx.globalAlpha = twinkle * 0.45;
+    ctx.beginPath();
+    ctx.arc(sx, sy, i % 3 === 0 ? 1.8 : 1.1, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/**
+ * Live 60fps mini-battle showcase on the Title Screen so first-time players
+ * immediately see "turrets + link -> dual lasers blasting colorful enemies!" in 0.5s.
+ */
+export function drawTitleLiveDemo(
+  ctx: Canvas2DContextLike,
+  cx: number,
+  cy: number,
+  scale: number,
+  elapsedMs: number,
+  coreLabel: string,
+): void {
+  ctx.save();
+  const s = Math.max(0.68, Math.min(1.15, scale));
+  const spacing = 54 * s;
+
+  // Soft glowing platform halo beneath mini 3-tile defense rig
+  const glow = ctx.createRadialGradient(cx, cy, 10 * s, cx, cy, 132 * s);
+  glow.addColorStop(0, 'rgba(56, 189, 248, 0.24)');
+  glow.addColorStop(0.6, 'rgba(56, 189, 248, 0.06)');
+  glow.addColorStop(1, 'rgba(56, 189, 248, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 132 * s, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Gentle circular defense radar ring
+  ctx.strokeStyle = 'rgba(94, 234, 212, 0.24)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 82 * s, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Mini glowing synergy links: Prism (left) <-> Core (center) <-> Laser (right)
+  const prismX = cx - spacing;
+  const laserX = cx + spacing;
+  drawCircuitTrace(ctx, prismX, cy, cx, cy, '#F59E0B', elapsedMs, true);
+  drawCircuitTrace(ctx, cx, cy, laserX, cy, '#38BDF8', elapsedMs, true);
+
+  // Looping arcade targets approaching from upper-right & lower-right, zapped by dual cyan beams!
+  const cycle = (elapsedMs % 1500) / 1500; // 0..1
+  const targetA = {
+    x: cx + (132 - Math.min(1, cycle * 1.15) * 42) * s,
+    y: cy - (50 - Math.min(1, cycle * 1.15) * 14) * s,
+    color: '#FB7185',
+  };
+  const targetB = {
+    x: cx + (126 - Math.min(1, cycle * 1.15) * 36) * s,
+    y: cy + (44 - Math.min(1, cycle * 1.15) * 14) * s,
+    color: '#A78BFA',
+  };
+
+  // Firing dual beams at cycle 0.48..0.68
+  const isFiring = cycle >= 0.48 && cycle <= 0.68;
+  const isPopping = cycle > 0.62 && cycle <= 0.88;
+  const aimAngle = Math.atan2(targetA.y - cy, targetA.x - laserX);
+
+  if (isFiring) {
+    const beamAlpha = 1 - Math.abs(cycle - 0.58) / 0.12;
+    for (const tgt of [targetA, targetB]) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.globalAlpha = Math.max(0.2, beamAlpha * 0.45);
+      ctx.strokeStyle = '#38BDF8';
+      ctx.lineWidth = 8 * s;
+      ctx.beginPath();
+      ctx.moveTo(laserX, cy);
+      ctx.lineTo(tgt.x, tgt.y);
+      ctx.stroke();
+
+      ctx.globalAlpha = Math.max(0.4, beamAlpha);
+      ctx.strokeStyle = '#F8FAFC';
+      ctx.lineWidth = 2.6 * s;
+      ctx.beginPath();
+      ctx.moveTo(laserX, cy);
+      ctx.lineTo(tgt.x, tgt.y);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // Draw incoming neon critters before they pop, or joyful burst sparks when popped!
+  if (cycle < 0.65) {
+    const fadeIn = Math.min(1, cycle / 0.16);
+    for (const tgt of [targetA, targetB]) {
+      ctx.save();
+      ctx.globalAlpha = fadeIn;
+      ctx.fillStyle = tgt.color;
+      ctx.beginPath();
+      ctx.arc(tgt.x, tgt.y, 10.5 * s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      // Cute bright arcade eye dot
+      ctx.fillStyle = '#0B1528';
+      ctx.beginPath();
+      ctx.arc(tgt.x - 3 * s, tgt.y - 1 * s, 2.2 * s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+  if (isPopping) {
+    const p = (cycle - 0.62) / 0.26;
+    for (const tgt of [targetA, targetB]) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - p);
+      ctx.strokeStyle = '#FACC15';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(tgt.x, tgt.y, (8 + p * 22) * s, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let k = 0; k < 6; k += 1) {
+        const a = (k * Math.PI) / 3 + p * 0.5;
+        ctx.fillStyle = k % 2 === 0 ? '#FACC15' : tgt.color;
+        ctx.beginPath();
+        ctx.arc(tgt.x + Math.cos(a) * p * 24 * s, tgt.y + Math.sin(a) * p * 24 * s, 2.6 * s, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  // Subtle rounded tiles behind the 3 hero pieces
+  const tileR = 24 * s;
+  for (const tx of [prismX, cx, laserX]) {
+    ctx.fillStyle = tx === cx ? 'rgba(56, 189, 248, 0.18)' : 'rgba(28, 43, 75, 0.85)';
+    ctx.strokeStyle = tx === cx ? 'rgba(56, 189, 248, 0.65)' : 'rgba(99, 127, 179, 0.42)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(tx, cy, tileR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Draw the 3 hero pieces cleanly on top
+  drawModuleGlyph(ctx, 'prism', 2, prismX, cy, 17 * s, { elapsedMs, showPips: false });
+  drawCoreGlyph(ctx, cx, cy, 22 * s, 1, '100', elapsedMs, true, coreLabel);
+  drawModuleGlyph(ctx, 'laser', 3, laserX, cy, 18 * s, { elapsedMs, aimAngle, showPips: false });
+
+  ctx.restore();
+}
+
+export function drawDangerVignette(
+  ctx: Canvas2DContextLike,
+  rect: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
+  intensity: number,
+  color: string,
+): void {
+  if (intensity <= 0.01) return;
+  ctx.save();
+  const cornerLen = Math.min(34, Math.min(rect.width, rect.height) * 0.12);
+  ctx.strokeStyle = color;
+  ctx.globalAlpha = Math.min(0.85, intensity * 0.72);
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  const x0 = rect.x + 6;
+  const y0 = rect.y + 6;
+  const x1 = rect.x + rect.width - 6;
+  const y1 = rect.y + rect.height - 6;
+
+  // 4 precision tactical warning corner brackets
+  ctx.beginPath();
+  ctx.moveTo(x0, y0 + cornerLen);
+  ctx.lineTo(x0, y0);
+  ctx.lineTo(x0 + cornerLen, y0);
+
+  ctx.moveTo(x1 - cornerLen, y0);
+  ctx.lineTo(x1, y0);
+  ctx.lineTo(x1, y0 + cornerLen);
+
+  ctx.moveTo(x0, y1 - cornerLen);
+  ctx.lineTo(x0, y1);
+  ctx.lineTo(x0 + cornerLen, y1);
+
+  ctx.moveTo(x1 - cornerLen, y1);
+  ctx.lineTo(x1, y1);
+  ctx.lineTo(x1, y1 - cornerLen);
+  ctx.stroke();
+  ctx.restore();
+}
+
+
+/**
+ * Crisp pure Canvas 2D Gear icon (big, legible, font-independent across iOS/Android WeChat & PC).
+ */
+export function drawGearIcon(
+  ctx: Canvas2DContextLike,
+  cx: number,
+  cy: number,
+  radius: number,
+  color: string,
+  muted = false,
+): void {
+  ctx.save();
+  ctx.translate(cx, cy);
+  const teeth = 8;
+  const outerR = radius;
+  const innerR = radius * 0.72;
+  const holeR = radius * 0.34;
+
+  ctx.beginPath();
+  for (let i = 0; i < teeth * 2; i += 1) {
+    const a = (i * Math.PI) / teeth;
+    const r = i % 2 === 0 ? outerR : innerR;
+    const x = Math.cos(a) * r;
+    const y = Math.sin(a) * r;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = Math.max(1.8, radius * 0.22);
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(0, 0, holeR, 0, Math.PI * 2);
+  ctx.stroke();
+
+  if (muted) {
+    ctx.strokeStyle = '#FB7185';
+    ctx.lineWidth = Math.max(2.2, radius * 0.25);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-radius * 0.9, radius * 0.9);
+    ctx.lineTo(radius * 0.9, -radius * 0.9);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/**
+ * Crisp pure Canvas 2D Circular Restart Arrow icon.
+ */
+export function drawRestartIcon(
+  ctx: Canvas2DContextLike,
+  cx: number,
+  cy: number,
+  radius: number,
+  color: string,
+): void {
+  ctx.save();
+  ctx.translate(cx, cy);
+  const r = radius * 0.78;
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = Math.max(2.1, radius * 0.25);
+  ctx.lineCap = 'round';
+
+  // Open circular arc (~285 deg) ending at upper-left for arrowhead
+  const startA = -Math.PI * 0.72;
+  const endA = Math.PI * 0.88;
+  ctx.beginPath();
+  ctx.arc(0, 0, r, startA, endA, false);
+  ctx.stroke();
+
+  // Bold arrowhead pointing counter-clockwise at startA
+  const ax = Math.cos(startA) * r;
+  const ay = Math.sin(startA) * r;
+  const head = Math.max(4, radius * 0.48);
+  ctx.beginPath();
+  ctx.moveTo(ax - head * 0.35, ay + head * 0.35);
+  ctx.lineTo(ax - head * 0.95, ay - head * 0.55);
+  ctx.lineTo(ax + head * 0.55, ay - head * 0.55);
+  ctx.closePath();
+  ctx.fill();
   ctx.restore();
 }

@@ -11,6 +11,16 @@ export function easeOutCubic(t: number): number {
   return 1 - Math.pow(1 - c, 3);
 }
 
+export function easeOutExpo(t: number): number {
+  const c = clamp(t, 0, 1);
+  return c === 1 ? 1 : 1 - Math.pow(2, -10 * c);
+}
+
+export function easeInOutSine(t: number): number {
+  const c = clamp(t, 0, 1);
+  return -(Math.cos(Math.PI * c) - 1) / 2;
+}
+
 export function easeOutBack(t: number): number {
   const c = clamp(t, 0, 1);
   const c1 = 1.70158;

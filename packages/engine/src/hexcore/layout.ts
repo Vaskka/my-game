@@ -36,8 +36,12 @@ export interface HexCoreLayout {
   readonly titleTechBtn: Rect;
   readonly titleCodexBtn: Rect;
   readonly titleAchBtn: Rect;
+  readonly titleSettingsBtn: Rect;
   readonly modalPrimaryBtn: Rect;
   readonly modalSecondaryBtn: Rect;
+  readonly restartConfirmPanel: Rect;
+  readonly restartConfirmCancelBtn: Rect;
+  readonly restartConfirmOkBtn: Rect;
 }
 
 export function computeHexCoreLayout(viewport: ViewportInfo): HexCoreLayout {
@@ -45,35 +49,39 @@ export function computeHexCoreLayout(viewport: ViewportInfo): HexCoreLayout {
   const pad = isLandscape ? 16 : 8;
   const gap = isLandscape ? 12 : 8;
 
-  const topHeight = isLandscape ? 54 : 56;
+  const safeTop = Math.max(0, Math.round(viewport.safeTop ?? 0));
+  const safeBottom = Math.max(0, Math.round(viewport.safeBottom ?? 0));
+  const isTinyPortrait = !isLandscape && viewport.height - safeTop - safeBottom < 690;
+  const topHeight = isLandscape ? 54 : isTinyPortrait ? 46 : 56;
   const topBar: Rect = {
     x: pad,
-    y: pad,
+    y: pad + safeTop,
     width: viewport.width - pad * 2,
     height: topHeight,
   };
 
-  const topBtnH = isLandscape ? 34 : 32;
+  const topBtnH = isLandscape ? 36 : isTinyPortrait ? 32 : 38;
   const topBtnY = topBar.y + Math.round((topBar.height - topBtnH) / 2);
-  const restartW = isLandscape ? 64 : 52;
-  const muteW = isLandscape ? 56 : 44;
-  const speedW = isLandscape ? 56 : 44;
-  const restartBtn: Rect = {
-    x: topBar.x + topBar.width - 10 - restartW,
+  const speedW = isLandscape ? 58 : isTinyPortrait ? 40 : 46;
+  const muteW = isLandscape ? 72 : isTinyPortrait ? 40 : 46;
+  const restartW = isLandscape ? 72 : isTinyPortrait ? 40 : 46;
+  // Place interactive utility buttons on the LEFT side of Top Bar so WeChat's top-right capsule never overlaps them!
+  const speedBtn: Rect = {
+    x: topBar.x + 8,
     y: topBtnY,
-    width: restartW,
+    width: speedW,
     height: topBtnH,
   };
   const muteBtn: Rect = {
-    x: restartBtn.x - 6 - muteW,
+    x: speedBtn.x + speedW + 6,
     y: topBtnY,
     width: muteW,
     height: topBtnH,
   };
-  const speedBtn: Rect = {
-    x: muteBtn.x - 6 - speedW,
+  const restartBtn: Rect = {
+    x: muteBtn.x + muteW + 6,
     y: topBtnY,
-    width: speedW,
+    width: restartW,
     height: topBtnH,
   };
 
@@ -140,11 +148,11 @@ export function computeHexCoreLayout(viewport: ViewportInfo): HexCoreLayout {
       height: row3H,
     };
   } else {
-    const isTiny = viewport.height < 700;
+    const isTiny = viewport.height - safeTop - safeBottom < 700;
     const dockH = isTiny ? 156 : 178;
     const ctxH = isTiny ? 32 : 36;
     const arenaY = topBar.y + topBar.height + gap;
-    const dockY = viewport.height - pad - dockH;
+    const dockY = viewport.height - pad - safeBottom - dockH;
     const ctxY = dockY - gap - ctxH;
     const arenaH = Math.max(220, ctxY - gap - arenaY);
 
@@ -242,71 +250,103 @@ export function computeHexCoreLayout(viewport: ViewportInfo): HexCoreLayout {
       height: 48,
     };
   } else {
-    const cw = Math.min(340, viewport.width - 32);
-    const ch = Math.min(116, Math.floor((viewport.height - 250) / 3));
-    const cGap = 10;
+    const cw = Math.min(340, viewport.width - 28);
+    const isTiny = viewport.height < 690;
+    const ch = Math.min(isTiny ? 96 : 116, Math.floor((viewport.height - (isTiny ? 204 : 250)) / 3));
+    const cGap = isTiny ? 8 : 10;
     const startX = (viewport.width - cw) / 2;
-    const startY = Math.round(viewport.height * 0.5 - (ch * 3 + cGap * 2) * 0.52);
+    const startY = Math.max(isTiny ? 96 : 118, Math.round(viewport.height * 0.5 - (ch * 3 + cGap * 2) * 0.5));
     for (let i = 0; i < 3; i += 1) {
       draftCardRects.push({ x: startX, y: startY + i * (ch + cGap), width: cw, height: ch });
     }
     draftContractBtn = {
       x: startX,
-      y: startY + (ch + cGap) * 3 + 6,
+      y: Math.min(viewport.height - 56, startY + (ch + cGap) * 3 + 6),
       width: cw,
-      height: 48,
+      height: isTiny ? 42 : 48,
     };
   }
 
-  // Title screen hub layout (cleanly balanced for both desktop 1280x720 and mobile 360x640 / 390x844)
-  const titleW = Math.min(360, viewport.width - 32);
+  // Title screen hub layout (cleanly balanced across 360x640, 390x844, 1280x800, 1920x1080)
+  const isCompactH = viewport.height < 690;
+  const titleW = Math.min(380, viewport.width - 28);
   const titleX = Math.round((viewport.width - titleW) / 2);
   const slotGap = 8;
   const slotW = Math.floor((titleW - slotGap * 2) / 3);
-  const slotY = Math.max(16, Math.round(viewport.height * 0.04));
+  const slotY = Math.max(12 + safeTop, Math.round(viewport.height * (isCompactH ? 0.025 : 0.04)) + safeTop);
   const titleSlotBtns: Rect[] = [0, 1, 2].map((i) => ({
     x: titleX + i * (slotW + slotGap),
     y: slotY,
     width: slotW,
-    height: 32,
+    height: isCompactH ? 28 : 32,
   }));
 
-  const ascY = Math.round(viewport.height * 0.52);
-  const titleAscPrevBtn: Rect = { x: titleX, y: ascY, width: 40, height: 34 };
-  const titleAscNextBtn: Rect = { x: titleX + titleW - 40, y: ascY, width: 40, height: 34 };
+  const ascY = Math.round(viewport.height * (isCompactH ? 0.455 : 0.495));
+  const titleAscPrevBtn: Rect = { x: titleX, y: ascY, width: 38, height: isCompactH ? 30 : 34 };
+  const titleAscNextBtn: Rect = { x: titleX + titleW - 38, y: ascY, width: 38, height: isCompactH ? 30 : 34 };
 
-  const startY = ascY + 44;
+  const startH = isCompactH ? 48 : 54;
+  const startY = ascY + (isCompactH ? 36 : 42);
   const titleStartBtn: Rect = {
     x: titleX,
     y: startY,
     width: titleW,
-    height: 48,
+    height: startH,
   };
 
-  const row2Y = startY + 56;
+  const row2H = isCompactH ? 36 : 40;
+  const row2Y = startY + startH + (isCompactH ? 10 : 12);
   const halfTitleW = Math.floor((titleW - 8) / 2);
-  const titleContinueBtn: Rect = { x: titleX, y: row2Y, width: halfTitleW, height: 40 };
-  const titleDailyBtn: Rect = { x: titleX + halfTitleW + 8, y: row2Y, width: titleW - halfTitleW - 8, height: 40 };
+  const titleContinueBtn: Rect = { x: titleX, y: row2Y, width: halfTitleW, height: row2H };
+  const titleDailyBtn: Rect = { x: titleX + halfTitleW + 8, y: row2Y, width: titleW - halfTitleW - 8, height: row2H };
 
-  const hubY = row2Y + 48;
+  const hubH = isCompactH ? 34 : 38;
+  const hubY = row2Y + row2H + (isCompactH ? 10 : 12);
   const hubGap = 8;
   const hubW = Math.floor((titleW - hubGap * 2) / 3);
-  const titleTechBtn: Rect = { x: titleX, y: hubY, width: hubW, height: 38 };
-  const titleCodexBtn: Rect = { x: titleX + hubW + hubGap, y: hubY, width: hubW, height: 38 };
-  const titleAchBtn: Rect = { x: titleX + (hubW + hubGap) * 2, y: hubY, width: titleW - (hubW + hubGap) * 2, height: 38 };
+  const titleTechBtn: Rect = { x: titleX, y: hubY, width: hubW, height: hubH };
+  const titleCodexBtn: Rect = { x: titleX + hubW + hubGap, y: hubY, width: hubW, height: hubH };
+  const titleAchBtn: Rect = { x: titleX + (hubW + hubGap) * 2, y: hubY, width: titleW - (hubW + hubGap) * 2, height: hubH };
 
-  const modalW = Math.min(360, viewport.width - 40);
+  const titleSettingsBtn: Rect = {
+    x: titleX + Math.round((titleW - Math.min(180, titleW * 0.54)) / 2),
+    y: Math.min(viewport.height - (isCompactH ? 38 : 44), hubY + hubH + (isCompactH ? 26 : 34)),
+    width: Math.round(Math.min(180, titleW * 0.54)),
+    height: isCompactH ? 32 : 34,
+  };
+
+  const modalW = Math.min(392, viewport.width - 36);
+  const endBtnH = isCompactH ? 42 : 48;
+  const endSecH = isCompactH ? 38 : 44;
+  const endSecondaryY = Math.min(viewport.height - endSecH - 22, Math.round(viewport.height * 0.84));
   const modalPrimaryBtn: Rect = {
     x: (viewport.width - modalW) / 2,
-    y: Math.round(viewport.height * 0.62),
+    y: endSecondaryY - endBtnH - 10,
     width: modalW,
-    height: 50,
+    height: endBtnH,
   };
   const modalSecondaryBtn: Rect = {
     x: (viewport.width - modalW) / 2,
-    y: modalPrimaryBtn.y + 62,
+    y: endSecondaryY,
     width: modalW,
-    height: 46,
+    height: endSecH,
+  };
+
+  // Restart Confirmation Modal geometry (centered, anti-misclick safe spacing)
+  const rcW = Math.min(340, viewport.width - 36);
+  const rcH = 188;
+  const rcX = Math.round((viewport.width - rcW) / 2);
+  const rcY = Math.round((viewport.height - rcH) / 2);
+  const restartConfirmPanel: Rect = { x: rcX, y: rcY, width: rcW, height: rcH };
+  const rcBtnGap = 12;
+  const rcBtnW = Math.floor((rcW - 36 - rcBtnGap) / 2);
+  const rcBtnY = rcY + rcH - 60;
+  const restartConfirmCancelBtn: Rect = { x: rcX + 18, y: rcBtnY, width: rcBtnW, height: 42 };
+  const restartConfirmOkBtn: Rect = {
+    x: rcX + 18 + rcBtnW + rcBtnGap,
+    y: rcBtnY,
+    width: rcW - 36 - rcBtnW - rcBtnGap,
+    height: 42,
   };
 
   return {
@@ -344,8 +384,12 @@ export function computeHexCoreLayout(viewport: ViewportInfo): HexCoreLayout {
     titleTechBtn,
     titleCodexBtn,
     titleAchBtn,
+    titleSettingsBtn,
     modalPrimaryBtn,
     modalSecondaryBtn,
+    restartConfirmPanel,
+    restartConfirmCancelBtn,
+    restartConfirmOkBtn,
   };
 }
 

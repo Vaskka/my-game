@@ -1,10 +1,10 @@
 {
-  "version": "1.2.0",
-  "updatedAt": "2026-12-17",
-  "project": "HEX-CORE: OVERCLOCK (九格核心：过载)",
+  "version": "1.4.0",
+  "updatedAt": "2026-12-18",
+  "project": "HEX-CORE: OVERCLOCK (九格核心过载)",
   "steamAiDisclosureSummary": {
     "containsAiGeneratedAssets": false,
-    "notes": "100% procedural Canvas 2D geometric vector graphics and runtime Web Audio synthesized sound effects. Zero external image/audio files and zero player-facing AI-generated assets."
+    "notes": "100% procedural Canvas 2D geometric vector graphics, procedural Game Feel VFX, runtime Web Audio / WeChat WebAudio synthesized SFX & adaptive 4-layer BGM, and hand-audited 5-language localization tables. Zero external image/audio files and zero player-facing AI-generated assets."
   },
   "assets": [
     {
@@ -14,7 +14,7 @@
       "source": "in-house-code",
       "license": "Proprietary (Project Author)",
       "aiGenerated": false,
-      "notes": "Procedural geometric shapes for all 12 modules (Lv.1-Lv.4), Center Core, all 16 enemy archetypes (11 regular/elite + 5 distinct Bosses), animated circuit traces, and laser/arc/frost/pulse/siphon VFX."
+      "notes": "Procedural geometric shapes for all 12 modules (Lv.1-Lv.4 with Lv.3/Lv.4 rotating mythic energy halos & orbiting sparks), Center Core, all 16 enemy archetypes (11 regular/elite + 5 distinct Bosses), ambient circuit background pulses, danger corner vignettes, animated circuit traces, and laser/arc/frost/pulse/siphon VFX."
     },
     {
       "id": "hexcore-procedural-ui",
@@ -23,7 +23,7 @@
       "source": "in-house-code",
       "license": "Proprietary (Project Author)",
       "aiGenerated": false,
-      "notes": "100% Pure Canvas 2D responsive HUD, 3-step zero-popup onboarding arrows, shop cards, protocol draft overlay, multi-slot title hub, and end-run modals."
+      "notes": "100% Pure Canvas 2D responsive HUD, tactile spring-compressed buttons, 3-step zero-popup onboarding arrows, shop cards, staggered protocol draft overlay, multi-slot title hub, multi-script word-wrapping renderer, Steam Free Demo Wave-8 Clear & Wishlist CTA screen, and animated MVP damage breakdown bar chart."
     },
     {
       "id": "hexcore-meta-modals",
@@ -32,16 +32,43 @@
       "source": "in-house-code",
       "license": "Proprietary (Project Author)",
       "aiGenerated": false,
-      "notes": "100% Pure Canvas 2D paginated modals for the 16-node Permanent Meta Tech Tree, 64-entry Codex (12 modules / 36 protocols / 16 enemies), and 20 Career Achievements."
+      "notes": "100% Pure Canvas 2D animated modals for the 16-node Permanent Meta Tech Tree, 64-entry Codex (12 modules / 36 protocols / 16 enemies, with Steam Demo Full-Version badges), 20 Career Achievements, and Audio/Feel/5-Language Settings panel."
     },
     {
-      "id": "hexcore-procedural-audio",
-      "path": "packages/platform-web/src/webAdapter.ts",
+      "id": "hexcore-i18n-dictionaries",
+      "path": "packages/core/src/game/i18n.ts",
+      "type": "localization-data",
+      "source": "in-house-code",
+      "license": "Proprietary (Project Author)",
+      "aiGenerated": false,
+      "notes": "Complete 5-locale localization tables (zh-CN, zh-TW, en, ja, ko) covering 157 UI keys, 12 modules, 36 protocols, 16 enemies, 5 ascensions, 16 tech nodes, 20 achievements, plus circuit link badge and runtime banner localizers (companion file: packages/core/src/game/i18nContent.ts)."
+    },
+    {
+      "id": "hexcore-procedural-audio-web-steam",
+      "path": "packages/platform-steam/src/steamAdapter.ts",
       "type": "procedural-audio",
       "source": "in-house-code",
       "license": "Proprietary (Project Author)",
       "aiGenerated": false,
-      "notes": "Runtime Web Audio synthesizer producing 18 distinct SFX cues (laser, arc, frost, orbit, pulse, siphon, nova, merge chord, boss kill, breaker EMP, achievement fanfare, UI feedback)."
+      "notes": "Runtime Web Audio synthesizer shared across Web and Steam Tauri builds producing 18 distinct SFX cues plus an adaptive 4-layer procedural D-Dorian synth BGM sequencer (title / prep / combat / boss layers) with independent BGM/SFX volume and mute controls."
+    },
+    {
+      "id": "hexcore-procedural-audio-wechat",
+      "path": "packages/platform-wechat/src/wechatAdapter.ts",
+      "type": "procedural-audio",
+      "source": "in-house-code",
+      "license": "Proprietary (Project Author)",
+      "aiGenerated": false,
+      "notes": "WeChat Mini-Game pure WebAudio procedural synth (wx.createWebAudioContext with lifecycle suspend/resume and safe silent fallback) requiring 0 external MP3/OGG assets, keeping the entire WeChat main package at 301.32 kB."
+    },
+    {
+      "id": "hexcore-wechat-icon",
+      "path": "docs/06_STORE_MARKETING/wechat_launch/avatar_144x144.png",
+      "type": "procedural-icon",
+      "source": "in-house-code",
+      "license": "Proprietary (Project Author)",
+      "aiGenerated": false,
+      "notes": "Procedurally rendered via tools/generate-wechat-icon.mjs (pure Canvas 2D geometric vectors; 144x144 avatar PNG + 512x512 HD master PNG). Zero external or AI-generated imagery."
     }
   ]
 }

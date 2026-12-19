@@ -1,5 +1,9 @@
 node_modules/
 dist/
+dist-full/
+dist-demo/
+dist-itch/
+packages/platform-steam/src-tauri/target/
 *.tsbuildinfo
 .DS_Store
 playwright-report/

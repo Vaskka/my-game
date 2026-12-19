@@ -1,0 +1,3179 @@
+九格核心过载游戏软件 V1.0                                        第 1 页 / 共 60 页
+======================================================================================
+01 | import type { EditionType } from '../platform.js';
+02 | import type { SeededRng } from '../rng.js';
+03 | import balanceConfig from './balanceConfig.json' with { type: 'json' };
+04 | import {
+05 |   CAMPAIGN_WAVES,
+06 |   DEMO_CAMPAIGN_WAVES,
+07 |   type AchievementDef,
+08 |   type AscensionDef,
+09 |   type EnemyDef,
+10 |   type EnemyKind,
+11 |   type ModuleDef,
+12 |   type ModuleKind,
+13 |   type ModuleTier,
+14 |   type ProtocolDef,
+15 |   type SpawnEntry,
+16 |   type TechBranch,
+17 |   type TechNodeDef,
+18 | } from './types.js';
+19 | export const BALANCE_CONFIG = balanceConfig;
+20 | export const TIER_MULTIPLIERS: Readonly<Record<ModuleTier, number>> = {
+21 |   1: balanceConfig.tierMultipliers['1'],
+22 |   2: balanceConfig.tierMultipliers['2'],
+23 |   3: balanceConfig.tierMultipliers['3'],
+24 |   4: balanceConfig.tierMultipliers['4'],
+25 | };
+26 | function tupleToTierMap(values: readonly number[]): Readonly<Record<ModuleTier, number>> {
+27 |   return {
+28 |     1: values[0] ?? 0,
+29 |     2: values[1] ?? 0,
+30 |     3: values[2] ?? 0,
+31 |     4: values[3] ?? 0,
+32 |   };
+33 | }
+34 | export const PRISM_SPLIT_BY_TIER = tupleToTierMap(balanceConfig.modules.prism.splitByTier);
+35 | export const PRISM_DMG_BY_TIER = tupleToTierMap(balanceConfig.modules.prism.dmgByTier);
+36 | export const OVERCLOCK_RATE_BY_TIER = tupleToTierMap(balanceConfig.modules.overclock.rateByTier)
+37 | export const CAPACITOR_CRIT_BY_TIER = tupleToTierMap(balanceConfig.modules.capacitor.critByTier)
+38 | export const BANK_YIELD_BY_TIER = tupleToTierMap(balanceConfig.modules.bank.yieldByTier);
+39 | export const RELAY_ECHO_BY_TIER = tupleToTierMap(balanceConfig.modules.relay.echoByTier);
+40 | export const GRAVITY_SLOW_BY_TIER = tupleToTierMap(balanceConfig.modules.gravity.globalSlowByTie
+41 | export const GRAVITY_BONUS_BY_TIER = tupleToTierMap(balanceConfig.modules.gravity.slowBonusDmgBy
+42 | export const ASCENSION_CATALOG: readonly AscensionDef[] = balanceConfig.ascensions;
+43 | export function getAscensionDef(difficulty: number): AscensionDef {
+44 |   const clamped = Math.max(0, Math.min(ASCENSION_CATALOG.length - 1, Math.trunc(difficulty)));
+45 |   return ASCENSION_CATALOG[clamped]!;
+46 | }
+47 | export const DEMO_MODULE_KINDS: readonly ModuleKind[] = [
+48 |   'laser',
+49 |   'arc',
+50 |   'frost',
+
+九格核心过载游戏软件 V1.0                                        第 2 页 / 共 60 页
+======================================================================================
+01 |   'orbit',
+02 |   'prism',
+03 |   'overclock',
+04 |   'capacitor',
+05 |   'bank',
+06 | ];
+07 | export function getCampaignWaves(edition: EditionType): number {
+08 |   return edition === 'steam_demo' ? DEMO_CAMPAIGN_WAVES : CAMPAIGN_WAVES;
+09 | }
+10 | export function getAvailableModuleKinds(edition: EditionType): readonly ModuleKind[] {
+11 |   return edition === 'steam_demo' ? DEMO_MODULE_KINDS : MODULE_KINDS;
+12 | }
+13 | export const MODULE_KINDS: readonly ModuleKind[] = [
+14 |   'laser',
+15 |   'arc',
+16 |   'frost',
+17 |   'orbit',
+18 |   'pulse',
+19 |   'siphon',
+20 |   'prism',
+21 |   'overclock',
+22 |   'capacitor',
+23 |   'bank',
+24 |   'relay',
+25 |   'gravity',
+26 | ];
+27 | export const WEAPON_KINDS: readonly ModuleKind[] = [
+28 |   'laser',
+29 |   'arc',
+30 |   'frost',
+31 |   'orbit',
+32 |   'pulse',
+33 |   'siphon',
+34 | ];
+35 | export const MODULE_CATALOG: Readonly<Record<ModuleKind, ModuleDef>> = {
+36 |   laser: {
+37 |     kind: 'laser',
+38 |     name: '激光塔',
+39 |     shortName: '激光',
+40 |     category: 'weapon',
+41 |     categoryLabel: '武器',
+42 |     color: '#38BDF8',
+43 |     cost: balanceConfig.modules.laser.cost,
+44 |     roleTag: '高伤激光',
+45 |     plainSummary: '射激光打怪，同名可合体',
+46 |     description: '瞬发精准能量光束，放棱镜旁可裂变多道激光。',
+47 |     baseDamage: balanceConfig.modules.laser.baseDamage,
+48 |     baseFireRate: balanceConfig.modules.laser.baseFireRate,
+49 |     baseCritChance: balanceConfig.modules.laser.baseCritChance,
+50 |     baseRange: balanceConfig.modules.laser.baseRange,
+
+九格核心过载游戏软件 V1.0                                        第 3 页 / 共 60 页
+======================================================================================
+01 |   },
+02 |   arc: {
+03 |     kind: 'arc',
+04 |     name: '电弧塔',
+05 |     shortName: '电弧',
+06 |     category: 'weapon',
+07 |     categoryLabel: '武器',
+08 |     color: '#34D399',
+09 |     cost: balanceConfig.modules.arc.cost,
+10 |     roleTag: '连锁闪电',
+11 |     plainSummary: '闪电自动连劈多名敌人',
+12 |     description: '发射连锁闪电跳跃多名敌人，打减速怪伤害+30%。',
+13 |     baseDamage: balanceConfig.modules.arc.baseDamage,
+14 |     baseFireRate: balanceConfig.modules.arc.baseFireRate,
+15 |     baseCritChance: balanceConfig.modules.arc.baseCritChance,
+16 |     baseRange: balanceConfig.modules.arc.baseRange,
+17 |   },
+18 |   frost: {
+19 |     kind: 'frost',
+20 |     name: '寒冰节点',
+21 |     shortName: '寒冰',
+22 |     category: 'weapon',
+23 |     categoryLabel: '武器',
+24 |     color: '#60A5FA',
+25 |     cost: balanceConfig.modules.frost.cost,
+26 |     roleTag: '范围减速',
+27 |     plainSummary: '范围冰爆，减速成群敌人',
+28 |     description: '冰霜脉冲范围打击并减速35%，配合电弧/重力清场。',
+29 |     baseDamage: balanceConfig.modules.frost.baseDamage,
+30 |     baseFireRate: balanceConfig.modules.frost.baseFireRate,
+31 |     baseCritChance: balanceConfig.modules.frost.baseCritChance,
+32 |     baseRange: balanceConfig.modules.frost.baseRange,
+33 |   },
+34 |   orbit: {
+35 |     kind: 'orbit',
+36 |     name: '轨道刃',
+37 |     shortName: '轨道',
+38 |     category: 'weapon',
+39 |     categoryLabel: '武器',
+40 |     color: '#FB7185',
+41 |     cost: balanceConfig.modules.orbit.cost,
+42 |     roleTag: '外圈切怪',
+43 |     plainSummary: '基地外环旋刃自动切割',
+44 |     description: '外环持续高速旋转能量刃，切割所有贴近防线的敌人。',
+45 |     baseDamage: balanceConfig.modules.orbit.baseDamage,
+46 |     baseFireRate: balanceConfig.modules.orbit.baseFireRate,
+47 |     baseCritChance: balanceConfig.modules.orbit.baseCritChance,
+48 |     baseRange: balanceConfig.modules.orbit.baseRange,
+49 |   },
+50 |   pulse: {
+
+九格核心过载游戏软件 V1.0                                        第 4 页 / 共 60 页
+======================================================================================
+01 |     kind: 'pulse',
+02 |     name: '重炮脉冲',
+03 |     shortName: '重炮',
+04 |     category: 'weapon',
+05 |     categoryLabel: '武器',
+06 |     color: '#F97316',
+07 |     cost: balanceConfig.modules.pulse.cost,
+08 |     roleTag: '重爆范围',
+09 |     plainSummary: '慢速重炮，命中大范围核爆',
+10 |     description: '高单发能量炮弹，命中后引发大范围溅射爆炸并震碎重甲。',
+11 |     baseDamage: balanceConfig.modules.pulse.baseDamage,
+12 |     baseFireRate: balanceConfig.modules.pulse.baseFireRate,
+13 |     baseCritChance: balanceConfig.modules.pulse.baseCritChance,
+14 |     baseRange: balanceConfig.modules.pulse.baseRange,
+15 |   },
+16 |   siphon: {
+17 |     kind: 'siphon',
+18 |     name: '虹吸光矛',
+19 |     shortName: '虹吸',
+20 |     category: 'weapon',
+21 |     categoryLabel: '武器',
+22 |     color: '#C084FC',
+23 |     cost: balanceConfig.modules.siphon.cost,
+24 |     roleTag: '斩杀回盾',
+25 |     plainSummary: '专狙高血怪，暴击/击杀回护盾',
+26 |     description: '优先锁定最高血量目标（克制Boss/重甲），无视护甲且击杀恢复基地护盾。',
+27 |     baseDamage: balanceConfig.modules.siphon.baseDamage,
+28 |     baseFireRate: balanceConfig.modules.siphon.baseFireRate,
+29 |     baseCritChance: balanceConfig.modules.siphon.baseCritChance,
+30 |     baseRange: balanceConfig.modules.siphon.baseRange,
+31 |   },
+32 |   prism: {
+33 |     kind: 'prism',
+34 |     name: '折射棱镜',
+35 |     shortName: '棱镜',
+36 |     category: 'support',
+37 |     categoryLabel: '辅助',
+38 |     color: '#F59E0B',
+39 |     cost: balanceConfig.modules.prism.cost,
+40 |     roleTag: '多射+增伤',
+41 |     plainSummary: '放武器旁：多射+1道且增伤',
+42 |     description: '不直接攻击；放武器上下左右让其多打+1/2/3/4目标并增伤。',
+43 |     baseDamage: 0,
+44 |     baseFireRate: 0,
+45 |     baseCritChance: 0,
+46 |     baseRange: 0,
+47 |   },
+48 |   overclock: {
+49 |     kind: 'overclock',
+50 |     name: '超频核心',
+
+九格核心过载游戏软件 V1.0                                        第 5 页 / 共 60 页
+======================================================================================
+01 |     shortName: '超频',
+02 |     category: 'support',
+03 |     categoryLabel: '辅助',
+04 |     color: '#FB923C',
+05 |     cost: balanceConfig.modules.overclock.cost,
+06 |     roleTag: '疯狂加速',
+07 |     plainSummary: '放武器旁：攻速暴涨+35%',
+08 |     description: '不直接攻击；放武器上下左右让其攻速+35%/65%/105%/160%。',
+09 |     baseDamage: 0,
+10 |     baseFireRate: 0,
+11 |     baseCritChance: 0,
+12 |     baseRange: 0,
+13 |   },
+14 |   capacitor: {
+15 |     kind: 'capacitor',
+16 |     name: '蓄能电容',
+17 |     shortName: '电容',
+18 |     category: 'support',
+19 |     categoryLabel: '辅助',
+20 |     color: '#A78BFA',
+21 |     cost: balanceConfig.modules.capacitor.cost,
+22 |     roleTag: '暴击+核爆',
+23 |     plainSummary: '放武器旁：加暴击+满5枪核爆',
+24 |     description: '不直接攻击；相邻武器每开火5次自动引爆全屏冲击波并加暴击。',
+25 |     baseDamage: balanceConfig.modules.capacitor.baseDamage,
+26 |     baseFireRate: 0,
+27 |     baseCritChance: 0,
+28 |     baseRange: 1.35,
+29 |   },
+30 |   bank: {
+31 |     kind: 'bank',
+32 |     name: '复利节点',
+33 |     shortName: '复利',
+34 |     category: 'support',
+35 |     categoryLabel: '经济',
+36 |     color: '#FACC15',
+37 |     cost: balanceConfig.modules.bank.cost,
+38 |     roleTag: '波次赚金',
+39 |     plainSummary: '放任意格：每波白赚+4金币',
+40 |     description: '每波结束产出+4/9/17/30金币；放Lv.2+模块旁额外+2金。',
+41 |     baseDamage: 0,
+42 |     baseFireRate: 0,
+43 |     baseCritChance: 0,
+44 |     baseRange: 0,
+45 |   },
+46 |   relay: {
+47 |     kind: 'relay',
+48 |     name: '镜像转发',
+49 |     shortName: '转发',
+50 |     category: 'support',
+
+九格核心过载游戏软件 V1.0                                        第 6 页 / 共 60 页
+======================================================================================
+01 |     categoryLabel: '辅助',
+02 |     color: '#22D3EE',
+03 |     cost: balanceConfig.modules.relay.cost,
+04 |     roleTag: '跨格放大',
+05 |     plainSummary: '放辅助与武器间：跨格转发增幅',
+06 |     description: '把自身相邻所有辅助模块的效果按45%/68%/95%/130%转发给相邻武器。',
+07 |     baseDamage: 0,
+08 |     baseFireRate: 0,
+09 |     baseCritChance: 0,
+10 |     baseRange: 0,
+11 |   },
+12 |   gravity: {
+13 |     kind: 'gravity',
+14 |     name: '重力井',
+15 |     shortName: '重力',
+16 |     category: 'support',
+17 |     categoryLabel: '辅助',
+18 |     color: '#818CF8',
+19 |     cost: balanceConfig.modules.gravity.cost,
+20 |     roleTag: '全场减速',
+21 |     plainSummary: '全场减速+相邻武器打减速怪增伤',
+22 |     description: '全场敌人移速降低8%/13%/20%/28%，且相邻武器对减速目标增伤+22%~96%。',
+23 |     baseDamage: 0,
+24 |     baseFireRate: 0,
+25 |     baseCritChance: 0,
+26 |     baseRange: 0,
+27 |   },
+28 | };
+29 | export const ENEMY_KINDS: readonly EnemyKind[] = [
+30 |   'runner',
+31 |   'tank',
+32 |   'splitter',
+33 |   'shielder',
+34 |   'rusher',
+35 |   'swarm',
+36 |   'healer',
+37 |   'armored',
+38 |   'phaser',
+39 |   'leech',
+40 |   'carrier',
+41 |   'boss_overlord',
+42 |   'boss_bastion',
+43 |   'boss_prism',
+44 |   'boss_phantom',
+45 |   'boss_singularity',
+46 | ];
+47 | export const ENEMY_CATALOG: Readonly<Record<EnemyKind, EnemyDef>> = {
+48 |   runner: {
+49 |     kind: 'runner',
+50 |     name: '冲锋三角',
+
+九格核心过载游戏软件 V1.0                                        第 7 页 / 共 60 页
+======================================================================================
+01 |     isBoss: false,
+02 |     color: '#FB7185',
+03 |     trait: '常规高速单位',
+04 |     ...balanceConfig.enemies.runner,
+05 |   },
+06 |   tank: {
+07 |     kind: 'tank',
+08 |     name: '重甲六边',
+09 |     isBoss: false,
+10 |     color: '#F97316',
+11 |     trait: '高血量慢速坦克',
+12 |     ...balanceConfig.enemies.tank,
+13 |   },
+14 |   splitter: {
+15 |     kind: 'splitter',
+16 |     name: '裂变方块',
+17 |     isBoss: false,
+18 |     color: '#E879F9',
+19 |     trait: '死亡分裂为 2 个小型冲锋体',
+20 |     ...balanceConfig.enemies.splitter,
+21 |   },
+22 |   shielder: {
+23 |     kind: 'shielder',
+24 |     name: '护盾菱形',
+25 |     isBoss: false,
+26 |     color: '#38BDF8',
+27 |     trait: '自带高额能量护盾壳',
+28 |     ...balanceConfig.enemies.shielder,
+29 |   },
+30 |   rusher: {
+31 |     kind: 'rusher',
+32 |     name: '极速折线',
+33 |     isBoss: false,
+34 |     color: '#FACC15',
+35 |     trait: '极高移速突袭防线',
+36 |     ...balanceConfig.enemies.rusher,
+37 |   },
+38 |   swarm: {
+39 |     kind: 'swarm',
+40 |     name: '蜂群微点',
+41 |     isBoss: false,
+42 |     color: '#FDA4AF',
+43 |     trait: '成簇涌入，极易触发连锁清屏',
+44 |     ...balanceConfig.enemies.swarm,
+45 |   },
+46 |   healer: {
+47 |     kind: 'healer',
+48 |     name: '修复十字',
+49 |     isBoss: false,
+50 |     color: '#4ADE80',
+
+九格核心过载游戏软件 V1.0                                        第 8 页 / 共 60 页
+======================================================================================
+01 |     trait: '每 2.4 秒治疗附近敌军 8% 生命',
+02 |     ...balanceConfig.enemies.healer,
+03 |   },
+04 |   armored: {
+05 |     kind: 'armored',
+06 |     name: '泰坦八边',
+07 |     isBoss: false,
+08 |     color: '#FB923C',
+09 |     trait: '厚重装甲减免 25% 非虹吸/非暴击伤害',
+10 |     ...balanceConfig.enemies.armored,
+11 |   },
+12 |   phaser: {
+13 |     kind: 'phaser',
+14 |     name: '相位双角',
+15 |     isBoss: false,
+16 |     color: '#C084FC',
+17 |     trait: '每 2.8 秒向基地瞬移闪现一小段距离',
+18 |     ...balanceConfig.enemies.phaser,
+19 |   },
+20 |   leech: {
+21 |     kind: 'leech',
+22 |     name: '干扰菱核',
+23 |     isBoss: false,
+24 |     color: '#F43F5E',
+25 |     trait: '撞击基地造成高额护盾破坏',
+26 |     ...balanceConfig.enemies.leech,
+27 |   },
+28 |   carrier: {
+29 |     kind: 'carrier',
+30 |     name: '蜂巢母舰',
+31 |     isBoss: false,
+32 |     color: '#A78BFA',
+33 |     trait: '推进时每 3.2 秒释放 2 只蜂群微点',
+34 |     ...balanceConfig.enemies.carrier,
+35 |   },
+36 |   boss_overlord: {
+37 |     kind: 'boss_overlord',
+38 |     name: '过载母核 BOSS',
+39 |     isBoss: true,
+40 |     color: '#F43F5E',
+41 |     trait: '第 4 波首领：周期召唤冲锋护卫群',
+42 |     ...balanceConfig.enemies.boss_overlord,
+43 |   },
+44 |   boss_bastion: {
+45 |     kind: 'boss_bastion',
+46 |     name: '堡垒巨构 BOSS',
+47 |     isBoss: true,
+48 |     color: '#38BDF8',
+49 |     trait: '第 8 波首领：巨额能量盾且周期再生护盾',
+50 |     ...balanceConfig.enemies.boss_bastion,
+
+九格核心过载游戏软件 V1.0                                        第 9 页 / 共 60 页
+======================================================================================
+01 |   },
+02 |   boss_prism: {
+03 |     kind: 'boss_prism',
+04 |     name: '裂变主脑 BOSS',
+05 |     isBoss: true,
+06 |     color: '#F59E0B',
+07 |     trait: '第 12 波终极首领：半血狂暴加速并释放蜂群',
+08 |     ...balanceConfig.enemies.boss_prism,
+09 |   },
+10 |   boss_phantom: {
+11 |     kind: 'boss_phantom',
+12 |     name: '相位幽影 BOSS',
+13 |     isBoss: true,
+14 |     color: '#C084FC',
+15 |     trait: '无尽第 16 波首领：周期相位折跃突进',
+16 |     ...balanceConfig.enemies.boss_phantom,
+17 |   },
+18 |   boss_singularity: {
+19 |     kind: 'boss_singularity',
+20 |     name: '奇点吞噬者 BOSS',
+21 |     isBoss: true,
+22 |     color: '#FB7185',
+23 |     trait: '无尽第 20+ 波终极首领：护盾再生+护卫齐发',
+24 |     ...balanceConfig.enemies.boss_singularity,
+25 |   },
+26 | };
+27 | export const PROTOCOL_CATALOG: readonly ProtocolDef[] = [
+28 |   {
+29 |     id: 'refraction_cascade',
+30 |     name: '光束折射链',
+31 |     tag: '激光流',
+32 |     accent: '#38BDF8',
+33 |     description: '所有激光命中后额外折射至附近 1 名敌人（造成 72% 伤害）。',
+34 |     maxStacks: 2,
+35 |   },
+36 |   {
+37 |     id: 'high_voltage_arc',
+38 |     name: '高压无衰电弧',
+39 |     tag: '电弧流',
+40 |     accent: '#34D399',
+41 |     description: '电弧连锁跳数 +2，且每次跳跃伤害提升 +15% 而非衰减。',
+42 |     maxStacks: 2,
+43 |   },
+44 |   {
+45 |     id: 'thermal_shatter',
+46 |     name: '寒霜碎裂引爆',
+47 |     tag: '寒冰流',
+48 |     accent: '#60A5FA',
+49 |     description: '被减速敌人死亡时爆炸，对周围造成其最大生命 22% 范围伤害。',
+50 |     maxStacks: 2,
+
+九格核心过载游戏软件 V1.0                                        第 10 页 / 共 60 页
+======================================================================================
+01 |   },
+02 |   {
+03 |     id: 'orbital_resonance',
+04 |     name: '轨道共振暴击',
+05 |     tag: '轨道流',
+06 |     accent: '#FB7185',
+07 |     description: '轨道刃每次命中使本波全图暴击率 +2%（上限 +50%）且刃伤 +28%。',
+08 |     maxStacks: 2,
+09 |   },
+10 |   {
+11 |     id: 'core_overdrive',
+12 |     name: '主核超导共振',
+13 |     tag: '拓扑流',
+14 |     accent: '#34D399',
+15 |     description: '紧邻中心基地的 4 个模块获得 +40% 伤害与 +25% 攻速。',
+16 |     maxStacks: 2,
+17 |   },
+18 |   {
+19 |     id: 'prism_harmonics',
+20 |     name: '棱镜暴伤倍增',
+21 |     tag: '棱镜流',
+22 |     accent: '#F59E0B',
+23 |     description: '所有棱镜额外赋予相邻模块 +35% 暴击伤害倍率。',
+24 |     maxStacks: 3,
+25 |   },
+26 |   {
+27 |     id: 'chain_capacitor',
+28 |     name: '电容雷暴联动',
+29 |     tag: '电容流',
+30 |     accent: '#A78BFA',
+31 |     description: '蓄能电容引爆阈值降低 1 次，并额外释放 3 道连锁电弧。',
+32 |     maxStacks: 2,
+33 |   },
+34 |   {
+35 |     id: 'overclock_surge',
+36 |     name: '全频超频协议',
+37 |     tag: '超频流',
+38 |     accent: '#FB923C',
+39 |     description: '全场所有进攻模块攻速永久 +24%。',
+40 |     maxStacks: 3,
+41 |   },
+42 |   {
+43 |     id: 'compound_interest',
+44 |     name: '矩阵复利协议',
+45 |     tag: '经济流',
+46 |     accent: '#FACC15',
+47 |     description: '每波结束按结余金币发放 16% 利息（单波上限 +14 金币）。',
+48 |     maxStacks: 2,
+49 |   },
+50 |   {
+
+九格核心过载游戏软件 V1.0                                        第 11 页 / 共 60 页
+======================================================================================
+01 |     id: 'rapid_merge',
+02 |     name: '热插拔合体',
+03 |     tag: '合成流',
+04 |     accent: '#F59E0B',
+05 |     description: '每次合体升阶立即返还 +3 金币，并使成品永久伤害 +20%。',
+06 |     maxStacks: 2,
+07 |   },
+08 |   {
+09 |     id: 'shield_matrix',
+10 |     name: '护盾扩容修复',
+11 |     tag: '生存',
+12 |     accent: '#38BDF8',
+13 |     description: '立即恢复 35 点核心护盾，并将最大护盾上限永久 +25。',
+14 |     maxStacks: 3,
+15 |   },
+16 |   {
+17 |     id: 'glass_cannon',
+18 |     name: '赤红过载极限',
+19 |     tag: '高风险',
+20 |     accent: '#FB7185',
+21 |     description: '全模块伤害永久 +30%，但敌人突破防线造成伤害 +30%。',
+22 |     maxStacks: 2,
+23 |   },
+24 |   {
+25 |     id: 'free_expansion',
+26 |     name: '空间折叠扩展',
+27 |     tag: '扩格',
+28 |     accent: '#A78BFA',
+29 |     description: '立即免费解锁 2 个外圈相邻格子并获得 +5 金币。',
+30 |     maxStacks: 3,
+31 |   },
+32 |   {
+33 |     id: 'magnetic_salvage',
+34 |     name: '磁力残骸回收',
+35 |     tag: '经济流',
+36 |     accent: '#FACC15',
+37 |     description: '击杀敌人有 25% 概率额外掉落 +1 金币。',
+38 |     maxStacks: 2,
+39 |   },
+40 |   {
+41 |     id: 'precision_optics',
+42 |     name: '精密锁敌光学',
+43 |     tag: '通用',
+44 |     accent: '#38BDF8',
+45 |     description: '全场暴击率 +14%，暴击伤害倍率 +32%。',
+46 |     maxStacks: 3,
+47 |   },
+48 |   {
+49 |     id: 'deep_freeze',
+50 |     name: '绝对零度脉冲',
+
+九格核心过载游戏软件 V1.0                                        第 12 页 / 共 60 页
+======================================================================================
+01 |     tag: '寒冰流',
+02 |     accent: '#60A5FA',
+03 |     description: '寒冰脉冲范围 +35%，减速效果提升至 52% 并延长至 4 秒。',
+04 |     maxStacks: 2,
+05 |   },
+06 |   {
+07 |     id: 'twin_blades',
+08 |     name: '双联轨道扩展',
+09 |     tag: '轨道流',
+10 |     accent: '#FB7185',
+11 |     description: '每个轨道刃模块额外增加 +1 枚旋转光刃且转速 +25%。',
+12 |     maxStacks: 2,
+13 |   },
+14 |   {
+15 |     id: 'shield_breaker',
+16 |     name: '破盾穿甲波',
+17 |     tag: '克制',
+18 |     accent: '#34D399',
+19 |     description: '所有攻击对敌人能量护盾、重甲与 Boss 造成 +42% 额外伤害。',
+20 |     maxStacks: 2,
+21 |   },
+22 |   {
+23 |     id: 'pulse_aftershock',
+24 |     name: '重炮余震波',
+25 |     tag: '重炮流',
+26 |     accent: '#F97316',
+27 |     description: '重炮脉冲爆炸范围 +35%，伤害 +30%，并对震中造成二次余震。',
+28 |     maxStacks: 2,
+29 |   },
+30 |   {
+31 |     id: 'siphon_overheal',
+32 |     name: '虹吸超充能',
+33 |     tag: '虹吸流',
+34 |     accent: '#C084FC',
+35 |     description: '虹吸光矛伤害 +35%，每次暴击与击杀额外回复基地护盾并永久提升暴伤。',
+36 |     maxStacks: 2,
+37 |   },
+38 |   {
+39 |     id: 'relay_superconduct',
+40 |     name: '超导镜像桥',
+41 |     tag: '拓扑流',
+42 |     accent: '#22D3EE',
+43 |     description: '所有镜像转发器的跨格转发倍率额外 +40%，且附带 +15% 相邻伤害。',
+44 |     maxStacks: 2,
+45 |   },
+46 |   {
+47 |     id: 'gravity_singularity',
+48 |     name: '深空引力塌缩',
+49 |     tag: '引力流',
+50 |     accent: '#818CF8',
+
+九格核心过载游戏软件 V1.0                                        第 13 页 / 共 60 页
+======================================================================================
+01 |     description: '重力井全场减速效果额外 +6%，受减速普通敌人每秒损失 1.2% 最大生命（Boss 0.5%）。',
+02 |     maxStacks: 2,
+03 |   },
+04 |   {
+05 |     id: 'laser_focus',
+06 |     name: '聚能超频光束',
+07 |     tag: '激光流',
+08 |     accent: '#38BDF8',
+09 |     description: '激光塔基础伤害 +30%，暴击率 +12%。',
+10 |     maxStacks: 2,
+11 |   },
+12 |   {
+13 |     id: 'arc_overload',
+14 |     name: '静电风暴场',
+15 |     tag: '电弧流',
+16 |     accent: '#34D399',
+17 |     description: '电弧塔伤害 +28%，每次电弧命中附带 1.2 秒微弱减速。',
+18 |     maxStacks: 2,
+19 |   },
+20 |   {
+21 |     id: 'outer_fortress',
+22 |     name: '外环堡垒协议',
+23 |     tag: '拓扑流',
+24 |     accent: '#22D3EE',
+25 |     description: '放置在 5×5 最外圈格子上的所有武器获得 +45% 伤害。',
+26 |     maxStacks: 2,
+27 |   },
+28 |   {
+29 |     id: 'inner_citadel',
+30 |     name: '内环密阵协议',
+31 |     tag: '拓扑流',
+32 |     accent: '#F59E0B',
+33 |     description: '中央 3×3 区域内每有 1 个 Lv.2+ 模块，全场武器伤害 +4.5%。',
+34 |     maxStacks: 2,
+35 |   },
+36 |   {
+37 |     id: 'executioner_protocol',
+38 |     name: '斩杀处决模块',
+39 |     tag: '通用',
+40 |     accent: '#FB7185',
+41 |     description: '对生命低于 35% 的所有敌人造成 +45% 斩杀伤害。',
+42 |     maxStacks: 2,
+43 |   },
+44 |   {
+45 |     id: 'first_strike',
+46 |     name: '首击破防脉冲',
+47 |     tag: '通用',
+48 |     accent: '#F97316',
+49 |     description: '对生命高于 80% 的满血目标造成 +40% 首发重击伤害。',
+50 |     maxStacks: 2,
+
+九格核心过载游戏软件 V1.0                                        第 14 页 / 共 60 页
+======================================================================================
+01 |   },
+02 |   {
+03 |     id: 'merchant_vip',
+04 |     name: '黑市贵宾折扣',
+05 |     tag: '经济流',
+06 |     accent: '#FACC15',
+07 |     description: '每波结束额外发放 +5 金币，且立即获得 +7 金币启动资金。',
+08 |     maxStacks: 2,
+09 |   },
+10 |   {
+11 |     id: 'tier_discount',
+12 |     name: '量产模块补贴',
+13 |     tag: '经济流',
+14 |     accent: '#FACC15',
+15 |     description: '每波自动免费赠送 1 次额外商店刷新，且出售返还比例提至 90%。',
+16 |     maxStacks: 2,
+17 |   },
+18 |   {
+19 |     id: 'reactive_barrier',
+20 |     name: '反击电浆护盾',
+21 |     tag: '生存',
+22 |     accent: '#38BDF8',
+23 |     description: '基地护盾受击时立刻释放反击冲击波，击伤周围所有敌人并恢复 15 护盾上限。',
+24 |     maxStacks: 2,
+25 |   },
+26 |   {
+27 |     id: 'breaker_recharge',
+28 |     name: '双备份熔断器',
+29 |     tag: '生存',
+30 |     accent: '#34D399',
+31 |     description: '立即恢复 25 护盾；若紧急熔断器已消耗，立即重新充能就绪！',
+32 |     maxStacks: 2,
+33 |   },
+34 |   {
+35 |     id: 'synergy_resonance',
+36 |     name: '电路网共鸣',
+37 |     tag: '拓扑流',
+38 |     accent: '#A78BFA',
+39 |     description: '棋盘上每存在 1 条生效的协同连线，全场武器伤害 +2%（单层上限 +34%）。',
+40 |     maxStacks: 2,
+41 |   },
+42 |   {
+43 |     id: 'crit_cascade',
+44 |     name: '暴击充能链',
+45 |     tag: '通用',
+46 |     accent: '#F59E0B',
+47 |     description: '全场暴击伤害倍率 +45%，暴击时有 25% 概率额外为最近电容充能。',
+48 |     maxStacks: 2,
+49 |   },
+50 |   {
+
+九格核心过载游戏软件 V1.0                                        第 15 页 / 共 60 页
+======================================================================================
+01 |     id: 'bank_dividend',
+02 |     name: '高息复利红利',
+03 |     tag: '经济流',
+04 |     accent: '#FACC15',
+05 |     description: '立即获得 +6 金币，且每持有 10 金币使全场武器伤害 +6%（上限 +48%）。',
+06 |     maxStacks: 2,
+07 |   },
+08 |   {
+09 |     id: 'hyper_nova',
+10 |     name: '超新星电容核',
+11 |     tag: '电容流',
+12 |     accent: '#A78BFA',
+13 |     description: '蓄能电容引爆伤害 +65%，引爆范围扩大 +35%。',
+14 |     maxStacks: 2,
+15 |   },
+16 | ];
+17 | export const TECH_TREE_CATALOG: readonly TechNodeDef[] = [
+18 |   { id: 'fp_1', branch: 'firepower', tier: 1, name: '火力校准 I', cost: 40, description: '全武器基础伤害永久 
+19 |   { id: 'fp_2', branch: 'firepower', tier: 2, name: '火力校准 II', cost: 85, description: '全武器基础伤害永久
+20 |   { id: 'fp_3', branch: 'firepower', tier: 3, name: '火力校准 III', cost: 150, description: '全武器基础伤害
+21 |   { id: 'fp_4', branch: 'firepower', tier: 4, name: '过载武库 IV', cost: 240, description: '全武器基础伤害永
+22 |   { id: 'ec_1', branch: 'economy', tier: 1, name: '启动资金 I', cost: 40, description: '开局初始金币 +2', 
+23 |   { id: 'ec_2', branch: 'economy', tier: 2, name: '启动资金 II', cost: 85, description: '开局初始金币 +4',
+24 |   { id: 'ec_3', branch: 'economy', tier: 3, name: '启动资金 III', cost: 150, description: '开局初始金币 +6
+25 |   { id: 'ec_4', branch: 'economy', tier: 4, name: '军工补贴 IV', cost: 240, description: '开局初始金币 +8，
+26 |   { id: 'sh_1', branch: 'shield', tier: 1, name: '护盾强化 I', cost: 35, description: '基地最大护盾永久 +15'
+27 |   { id: 'sh_2', branch: 'shield', tier: 2, name: '护盾强化 II', cost: 80, description: '基地最大护盾永久 +30
+28 |   { id: 'sh_3', branch: 'shield', tier: 3, name: '护盾强化 III', cost: 140, description: '基地最大护盾永久 +
+29 |   { id: 'sh_4', branch: 'shield', tier: 4, name: '超级熔断 IV', cost: 220, description: '最大护盾 +60，紧急
+30 |   { id: 'en_1', branch: 'engineering', tier: 1, name: '高阶货源 I', cost: 45, description: '商店刷新 LV.
+31 |   { id: 'en_2', branch: 'engineering', tier: 2, name: '高阶货源 II', cost: 95, description: '商店刷新 LV
+32 |   { id: 'en_3', branch: 'engineering', tier: 3, name: '预装扩格 III', cost: 165, description: '每局开局自
+33 |   { id: 'en_4', branch: 'engineering', tier: 4, name: '矩阵总师 IV', cost: 260, description: '开局自带 +
+34 | ];
+35 | export const ACHIEVEMENT_CATALOG: readonly AchievementDef[] = [
+36 |   { id: 'first_merge', name: '初次合体', description: '首次将两个相同模块合体升阶至 LV.2。', rewardChips: 15, accen
+37 |   { id: 'tier3_forge', name: '高阶锻造', description: '单局合出任意 LV.3 模块。', rewardChips: 25, accent: '#
+38 |   { id: 'mythic_lv4', name: '神话过载', description: '合出终极 LV.4 神话过载态模块！', rewardChips: 60, accent: 
+39 |   { id: 'boss_w4', name: '击破母核', description: '击败第 4 波首领【过载母核】。', rewardChips: 20, accent: '#FB7
+40 |   { id: 'boss_w8', name: '破盾先锋', description: '击败第 8 波首领【堡垒巨构】。', rewardChips: 35, accent: '#38B
+41 |   { id: 'campaign_clear', name: '核心净化', description: '通关全部 12 波标准战役！', rewardChips: 50, accent: 
+42 |   { id: 'flawless_clear', name: '完美零熔断', description: '未触发紧急熔断器通关 12 波战役。', rewardChips: 65, acc
+43 |   { id: 'endless_16', name: '无尽初探', description: '在无尽过载模式抵达第 16 波。', rewardChips: 55, accent: '#
+44 |   { id: 'endless_20', name: '奇点征服者', description: '在无尽过载模式抵达第 20 波！', rewardChips: 100, accent: 
+45 |   { id: 'ascension_1', name: '高压挑战者', description: '通关过载难度 A1。', rewardChips: 45, accent: '#F59E
+46 |   { id: 'ascension_2', name: '狂潮掌控者', description: '通关过载难度 A2。', rewardChips: 65, accent: '#F973
+47 |   { id: 'ascension_3', name: '残盾孤勇者', description: '通关过载难度 A3。', rewardChips: 90, accent: '#FB71
+48 |   { id: 'ascension_4', name: '终极过载大师', description: '征服最高过载难度 A4！', rewardChips: 150, accent: '#
+49 |   { id: 'dps_1000', name: '千伤火力网', description: '单局实时预估 DPS 突破 1,000。', rewardChips: 25, accent:
+50 |   { id: 'dps_5000', name: '核爆矩阵', description: '单局实时预估 DPS 突破 5,000！', rewardChips: 60, accent: 
+
+九格核心过载游戏软件 V1.0                                        第 16 页 / 共 60 页
+======================================================================================
+01 |   { id: 'synergy_web', name: '精密电路师', description: '棋盘同时激活 10 条以上协同连线。', rewardChips: 30, accent
+02 |   { id: 'rich_50', name: '算力大亨', description: '单局同时持有 50 以上能源金币。', rewardChips: 30, accent: '#FA
+03 |   { id: 'overload_gambler', name: '极限赌徒', description: '单局签署 2 次「过载契约」全拿协议并通关。', rewardChips: 50
+04 |   { id: 'daily_clear', name: '每日同种子通关', description: '通关任意一天的【每日同种子挑战】。', rewardChips: 45, accen
+05 |   { id: 'tech_maxed', name: '科技树圆满', description: '将任意一条局外科技树分支升至满级（4 级）。', rewardChips: 50, acc
+06 | ];
+07 | export function getProtocolById(id: string): ProtocolDef | undefined {
+08 |   return PROTOCOL_CATALOG.find((p) => p.id === id);
+09 | }
+10 | export function getTechNode(branch: TechBranch, tier: number): TechNodeDef | undefined {
+11 |   return TECH_TREE_CATALOG.find((n) => n.branch === branch && n.tier === tier);
+12 | }
+13 | export function getModuleSellValue(
+14 |   kind: ModuleKind,
+15 |   tier: ModuleTier,
+16 |   tierDiscountStacks: number = 0,
+17 | ): number {
+18 |   const baseCost = MODULE_CATALOG[kind].cost;
+19 |   const invested = baseCost * Math.pow(2, tier - 1);
+20 |   const ratio = tierDiscountStacks > 0 ? 0.9 : 0.75;
+21 |   return Math.max(2, Math.ceil(invested * ratio));
+22 | }
+23 | export function getExpandCellCost(expandedOuterCount: number): number {
+24 |   return balanceConfig.expandBaseCost + expandedOuterCount * balanceConfig.expandCostStep;
+25 | }
+26 | export function getRerollCost(
+27 |   rerollsThisWave: number,
+28 |   difficulty: number = 0,
+29 |   tierDiscountStacks: number = 0,
+30 | ): number {
+31 |   const freeAllowance = 1 + tierDiscountStacks;
+32 |   if (rerollsThisWave < freeAllowance) {
+33 |     return 0;
+34 |   }
+35 |   const extraBase = getAscensionDef(difficulty).rerollBaseExtra;
+36 |   return (rerollsThisWave - freeAllowance + 1) * 2 + extraBase;
+37 | }
+38 | export function computeEnemyHpScale(wave: number, difficulty: number, contractMult: number): num
+39 |   const w = Math.max(1, wave);
+40 |   const wm = w - 1;
+41 |   const asc = getAscensionDef(difficulty);
+42 |   const base = Math.pow(balanceConfig.waveHpGrowthBase, wm) + wm * balanceConfig.waveHpLinearBon
+43 |   return base * asc.enemyHpMult * Math.max(1, contractMult);
+44 | }
+45 | export function getWaveActiveLanes(wave: number): readonly (0 | 1 | 2 | 3)[] {
+46 |   if (wave === 1) return [0, 2];
+47 |   if (wave === 2) return [0, 1, 2];
+48 |   return [0, 1, 2, 3];
+49 | }
+50 | export function getBossKindForWave(wave: number): EnemyKind | null {
+
+九格核心过载游戏软件 V1.0                                        第 17 页 / 共 60 页
+======================================================================================
+01 |   if (wave % 4 !== 0) return null;
+02 |   if (wave === 4) return 'boss_overlord';
+03 |   if (wave === 8) return 'boss_bastion';
+04 |   if (wave === 12) return 'boss_prism';
+05 |   if (wave === 16) return 'boss_phantom';
+06 |   return 'boss_singularity';
+07 | }
+08 | export function buildWaveSpawns(
+09 |   wave: number,
+10 |   difficulty: number,
+11 |   rng: SeededRng,
+12 | ): readonly SpawnEntry[] {
+13 |   const lanes = getWaveActiveLanes(wave);
+14 |   const asc = getAscensionDef(difficulty);
+15 |   const count = Math.min(54, 8 + wave * 3 + asc.extraElitesPerWave);
+16 |   const entries: SpawnEntry[] = [];
+17 |   const baseInterval = Math.max(250, 780 - wave * 32);
+18 |   const pickKind = (): EnemyKind => {
+19 |     const r = rng.next();
+20 |     if (wave === 1) return 'runner';
+21 |     if (wave === 2) return r < 0.65 ? 'runner' : r < 0.85 ? 'swarm' : 'tank';
+22 |     if (wave === 3) {
+23 |       if (r < 0.4) return 'runner';
+24 |       if (r < 0.62) return 'swarm';
+25 |       if (r < 0.82) return 'tank';
+26 |       return 'splitter';
+27 |     }
+28 |     if (wave <= 5) {
+29 |       if (r < 0.25) return 'runner';
+30 |       if (r < 0.42) return 'swarm';
+31 |       if (r < 0.6) return 'tank';
+32 |       if (r < 0.78) return 'splitter';
+33 |       if (r < 0.92) return 'shielder';
+34 |       return 'healer';
+35 |     }
+36 |     if (wave <= 8) {
+37 |       if (r < 0.16) return 'runner';
+38 |       if (r < 0.3) return 'swarm';
+39 |       if (r < 0.44) return 'tank';
+40 |       if (r < 0.58) return 'splitter';
+41 |       if (r < 0.72) return 'shielder';
+42 |       if (r < 0.82) return 'rusher';
+43 |       if (r < 0.91) return 'healer';
+44 |       return 'armored';
+45 |     }
+46 |     if (r < 0.11) return 'runner';
+47 |     if (r < 0.22) return 'swarm';
+48 |     if (r < 0.32) return 'tank';
+49 |     if (r < 0.43) return 'splitter';
+50 |     if (r < 0.54) return 'shielder';
+
+九格核心过载游戏软件 V1.0                                        第 18 页 / 共 60 页
+======================================================================================
+01 |     if (r < 0.64) return 'rusher';
+02 |     if (r < 0.73) return 'healer';
+03 |     if (r < 0.82) return 'armored';
+04 |     if (r < 0.9) return 'phaser';
+05 |     if (r < 0.95) return 'leech';
+06 |     return 'carrier';
+07 |   };
+08 |   for (let i = 0; i < count; i += 1) {
+09 |     const lane = rng.pick(lanes);
+10 |     const kind = pickKind();
+11 |     const delayMs = i === 0 ? 220 : Math.round(baseInterval * rng.nextRange(0.75, 1.2));
+12 |     entries.push({
+13 |       kind,
+14 |       delayMs,
+15 |       lane,
+16 |       offset: rng.nextRange(-0.42, 0.42),
+17 |     });
+18 |     if (kind === 'swarm') {
+19 |       entries.push({
+20 |         kind: 'swarm',
+21 |         delayMs: 80,
+22 |         lane,
+23 |         offset: rng.nextRange(-0.44, 0.44),
+24 |       });
+25 |     }
+26 |   }
+27 |   const bossKind = getBossKindForWave(wave);
+28 |   if (bossKind) {
+29 |     const bossIndex = Math.min(entries.length, Math.floor(entries.length * 0.45));
+30 |     entries.splice(bossIndex, 0, {
+31 |       kind: bossKind,
+32 |       delayMs: 420,
+33 |       lane: 0,
+34 |       offset: 0,
+35 |     });
+36 |   }
+37 |   return entries;
+38 | }
+39 | import { COMPILE_ALLOW_ADS, type EditionType } from '../platform.js';
+40 | import { SeededRng } from '../rng.js';
+41 | import {
+42 |   ACHIEVEMENT_CATALOG,
+43 |   BALANCE_CONFIG,
+44 |   buildWaveSpawns,
+45 |   computeEnemyHpScale,
+46 |   ENEMY_CATALOG,
+47 |   getAscensionDef,
+48 |   getAvailableModuleKinds,
+49 |   getCampaignWaves,
+50 |   getExpandCellCost,
+
+九格核心过载游戏软件 V1.0                                        第 19 页 / 共 60 页
+======================================================================================
+01 |   getModuleSellValue,
+02 |   getRerollCost,
+03 |   getWaveActiveLanes,
+04 |   MODULE_CATALOG,
+05 |   PROTOCOL_CATALOG,
+06 | } from './catalog.js';
+07 | import {
+08 |   computeDailySeed,
+09 |   computeMetaBonuses,
+10 |   evaluateAchievements,
+11 |   normalizeProgress,
+12 |   purchaseTechUpgrade,
+13 |   recordCodexEntries,
+14 | } from './meta.js';
+15 | import {
+16 |   cellIndex,
+17 |   computeBoardSynergies,
+18 |   getCell,
+19 |   getProtocolStacks,
+20 |   isCellExpandable,
+21 |   ORTHOGONAL_DIRS,
+22 |   type BoardSynergySummary,
+23 | } from './synergy.js';
+24 | import {
+25 |   CENTER_COL,
+26 |   CENTER_ROW,
+27 |   GRID_SIZE,
+28 |   MATRIX_HALF_EXTENT,
+29 |   MAX_ASCENSION,
+30 |   MAX_MODULE_TIER,
+31 |   ORBIT_RADIUS,
+32 |   SHIELD_RADIUS,
+33 |   type AudioCue,
+34 |   type BeamFx,
+35 |   type EnemyEntity,
+36 |   type EnemyKind,
+37 |   type FloatingNumberFx,
+38 |   type GameAction,
+39 |   type GameState,
+40 |   type GridCell,
+41 |   type ModuleInstance,
+42 |   type ModuleKind,
+43 |   type ModuleTier,
+44 |   type ParticleFx,
+45 |   type PersistentProgress,
+46 |   type RingFx,
+47 |   type ShopOffer,
+48 |   type StepGameOptions,
+49 | } from './types.js';
+50 | const DEFAULT_SEED = 20261217;
+
+九格核心过载游戏软件 V1.0                                        第 20 页 / 共 60 页
+======================================================================================
+01 | const MAX_BEAMS = 52;
+02 | const MAX_RINGS = 30;
+03 | const MAX_PARTICLES = 120;
+04 | const MAX_FLOATING_NUMBERS = 44;
+05 | function deterministicHash01(n: number): number {
+06 |   const x = Math.imul((n ^ 0x9e3779b9) >>> 0, 2654435761) >>> 0;
+07 |   return x / 4294967296;
+08 | }
+09 | export function cellToWorld(col: number, row: number): { readonly x: number; readonly y: number 
+10 |   const cellSpan = (MATRIX_HALF_EXTENT * 2) / GRID_SIZE;
+11 |   return {
+12 |     x: -MATRIX_HALF_EXTENT + (col + 0.5) * cellSpan,
+13 |     y: -MATRIX_HALF_EXTENT + (row + 0.5) * cellSpan,
+14 |   };
+15 | }
+16 | function createInitialGrid(): GridCell[] {
+17 |   const grid: GridCell[] = [];
+18 |   for (let row = 0; row < GRID_SIZE; row += 1) {
+19 |     for (let col = 0; col < GRID_SIZE; col += 1) {
+20 |       const isCore = col === CENTER_COL && row === CENTER_ROW;
+21 |       const inInner3x3 = col >= 1 && col <= 3 && row >= 1 && row <= 3;
+22 |       grid.push({
+23 |         col,
+24 |         row,
+25 |         isCore,
+26 |         unlocked: inInner3x3 && !isCore,
+27 |         module: null,
+28 |       });
+29 |     }
+30 |   }
+31 |   return grid;
+32 | }
+33 | function rollShopOffers(
+34 |   wave: number,
+35 |   rng: SeededRng,
+36 |   existing: readonly ShopOffer[],
+37 |   startOfferId: number,
+38 |   keepLocked: boolean,
+39 |   tier2BonusChance: number,
+40 |   edition: EditionType = 'web_playtest',
+41 | ): { readonly offers: readonly ShopOffer[]; readonly nextOfferId: number } {
+42 |   const offers: ShopOffer[] = [];
+43 |   const availableKinds = getAvailableModuleKinds(edition);
+44 |   let nextId = startOfferId;
+45 |   if (wave === 1 && !keepLocked) {
+46 |     const starterKinds: readonly ModuleKind[] = ['laser', 'prism', 'arc'];
+47 |     for (const kind of starterKinds) {
+48 |       offers.push({
+49 |         offerId: nextId,
+50 |         kind,
+
+九格核心过载游戏软件 V1.0                                        第 21 页 / 共 60 页
+======================================================================================
+01 |         tier: 1,
+02 |         cost: MODULE_CATALOG[kind].cost,
+03 |         locked: false,
+04 |         purchased: false,
+05 |       });
+06 |       nextId += 1;
+07 |     }
+08 |     return { offers, nextOfferId: nextId };
+09 |   }
+10 |   for (let i = 0; i < 3; i += 1) {
+11 |     const prev = existing[i];
+12 |     if (keepLocked && prev && prev.locked && !prev.purchased) {
+13 |       offers.push(prev);
+14 |       continue;
+15 |     }
+16 |     const kind = rng.pick(availableKinds);
+17 |     const baseTier2 = wave >= 5 ? Math.min(0.28, (wave - 4) * 0.04) : 0;
+18 |     const tier2Chance = Math.min(0.45, baseTier2 + tier2BonusChance);
+19 |     const tier: 1 | 2 = rng.next() < tier2Chance ? 2 : 1;
+20 |     const cost = MODULE_CATALOG[kind].cost * (tier === 2 ? 2 : 1);
+21 |     offers.push({
+22 |       offerId: nextId,
+23 |       kind,
+24 |       tier,
+25 |       cost,
+26 |       locked: false,
+27 |       purchased: false,
+28 |     });
+29 |     nextId += 1;
+30 |   }
+31 |   return { offers, nextOfferId: nextId };
+32 | }
+33 | function rollDraftProtocols(state: GameState, rng: SeededRng): readonly string[] {
+34 |   const eligible = PROTOCOL_CATALOG.filter(
+35 |     (p) => (state.activeProtocols[p.id] ?? 0) < p.maxStacks,
+36 |   );
+37 |   const pool = eligible.length >= 3 ? [...eligible] : [...PROTOCOL_CATALOG];
+38 |   const picked: string[] = [];
+39 |   for (let i = 0; i < 3 && pool.length > 0; i += 1) {
+40 |     const idx = rng.nextInt(0, pool.length - 1);
+41 |     const item = pool.splice(idx, 1)[0];
+42 |     if (item) picked.push(item.id);
+43 |   }
+44 |   return picked;
+45 | }
+46 | function unlockRandomAdjacentOuterCells(
+47 |   gridIn: readonly GridCell[],
+48 |   count: number,
+49 |   rng: SeededRng,
+50 | ): { readonly grid: readonly GridCell[]; readonly unlockedCount: number } {
+
+九格核心过载游戏软件 V1.0                                        第 22 页 / 共 60 页
+======================================================================================
+01 |   const grid = [...gridIn];
+02 |   let unlockedCount = 0;
+03 |   for (let i = 0; i < count; i += 1) {
+04 |     const candidates = grid.filter((c) => isCellExpandable(grid, c.col, c.row));
+05 |     if (candidates.length === 0) break;
+06 |     const preferred = candidates.filter((c) =>
+07 |       ORTHOGONAL_DIRS.some(([dc, dr]) => getCell(grid, c.col + dc, c.row + dr)?.module !== null)
+08 |     );
+09 |     const chosen = rng.pick(preferred.length > 0 ? preferred : candidates);
+10 |     const idx = cellIndex(chosen.col, chosen.row);
+11 |     grid[idx] = { ...chosen, unlocked: true };
+12 |     unlockedCount += 1;
+13 |   }
+14 |   return { grid, unlockedCount };
+15 | }
+16 | function syncProgressAndAchievements(state: GameState, headless: boolean = false): GameState {
+17 |   const syn = computeBoardSynergies(state);
+18 |   const peakEstimatedDps = Math.max(state.peakEstimatedDps, syn.totalEstimatedDps);
+19 |   const peakSynergyLinks = Math.max(state.peakSynergyLinks, syn.links.length);
+20 |   const peakCreditsHeld = Math.max(state.peakCreditsHeld, state.credits);
+21 |   const enriched: GameState = {
+22 |     ...state,
+23 |     peakEstimatedDps,
+24 |     peakSynergyLinks,
+25 |     peakCreditsHeld,
+26 |   };
+27 |   if (headless) {
+28 |     return enriched;
+29 |   }
+30 |   const evalRes = evaluateAchievements(enriched);
+31 |   if (evalRes.unlockedIds.length === 0) {
+32 |     return enriched;
+33 |   }
+34 |   const firstDef = ACHIEVEMENT_CATALOG.find((a) => a.id === evalRes.unlockedIds[0]);
+35 |   return {
+36 |     ...enriched,
+37 |     progress: evalRes.progress,
+38 |     newlyUnlockedAchievements: [...enriched.newlyUnlockedAchievements, ...evalRes.unlockedIds],
+39 |     achievementToastText: firstDef
+40 |       ? `成就解锁：${firstDef.name} (+${firstDef.rewardChips}芯片)`
+41 |       : enriched.achievementToastText,
+42 |     achievementToastMs: firstDef ? 2800 : enriched.achievementToastMs,
+43 |     audioQueue: [...enriched.audioQueue, { id: 'achievement', pitch: 1.15, volume: 0.4 }],
+44 |   };
+45 | }
+46 | export interface CreateGameOptions {
+47 |   readonly seed?: number;
+48 |   readonly edition?: EditionType;
+49 |   readonly startInTitle?: boolean;
+50 |   readonly difficulty?: number;
+
+九格核心过载游戏软件 V1.0                                        第 23 页 / 共 60 页
+======================================================================================
+01 |   readonly isDailyChallenge?: boolean;
+02 |   readonly dailyDateKey?: string;
+03 |   readonly progress?: Partial<PersistentProgress>;
+04 |   readonly ignoreMetaBonuses?: boolean;
+05 | }
+06 | export function createGameState(opts?: CreateGameOptions): GameState {
+07 |   const isDailyChallenge = Boolean(opts?.isDailyChallenge);
+08 |   const dailyDateKey = opts?.dailyDateKey ?? '2026-12-17';
+09 |   const rawSeed = isDailyChallenge
+10 |     ? computeDailySeed(dailyDateKey)
+11 |     : (opts?.seed ?? DEFAULT_SEED);
+12 |   const seed = (rawSeed >>> 0) || DEFAULT_SEED;
+13 |   const edition: EditionType = opts?.edition ?? 'web_playtest';
+14 |   const isAdEnabled = COMPILE_ALLOW_ADS && edition === 'wechat_iaa';
+15 |   const maxAllowedDiff = edition === 'steam_demo' ? 0 : MAX_ASCENSION;
+16 |   const difficulty = Math.max(0, Math.min(maxAllowedDiff, Math.trunc(opts?.difficulty ?? 0)));
+17 |   const asc = getAscensionDef(difficulty);
+18 |   const progress = normalizeProgress(opts?.progress);
+19 |   const metaBonuses = opts?.ignoreMetaBonuses
+20 |     ? computeMetaBonuses({ firepower: 0, economy: 0, shield: 0, engineering: 0 })
+21 |     : computeMetaBonuses(progress.techLevels);
+22 |   const rng = new SeededRng(seed);
+23 |   let grid: readonly GridCell[] = createInitialGrid();
+24 |   const starterLaser: ModuleInstance = {
+25 |     id: 1,
+26 |     kind: 'laser',
+27 |     tier: 1,
+28 |     col: 2,
+29 |     row: 1,
+30 |     cooldownMs: 0,
+31 |     aimAngle: -Math.PI / 2,
+32 |     chargeCount: 0,
+33 |     bonusDamagePct: 0,
+34 |     lastFiredMs: 0,
+35 |     mergeFlashMs: 0,
+36 |     totalDamageDealt: 0,
+37 |   };
+38 |   const starterIdx = cellIndex(2, 1);
+39 |   grid = grid.map((c, idx) => (idx === starterIdx ? { ...c, module: starterLaser } : c));
+40 |   let expandedOuterCount = 0;
+41 |   if (metaBonuses.freeStarterOuterCells > 0) {
+42 |     const ext = unlockRandomAdjacentOuterCells(grid, metaBonuses.freeStarterOuterCells, rng);
+43 |     grid = ext.grid;
+44 |     expandedOuterCount = ext.unlockedCount;
+45 |   }
+46 |   const rolled = rollShopOffers(1, rng, [], 10, false, metaBonuses.tier2ShopBonusChance, edition
+47 |   const startingHp = Math.max(50, 100 + asc.startingHpOffset + metaBonuses.maxHpBonus);
+48 |   const startingCredits = BALANCE_CONFIG.starterCredits + metaBonuses.startingCreditsBonus;
+49 |   return {
+50 |     seed,
+
+九格核心过载游戏软件 V1.0                                        第 24 页 / 共 60 页
+======================================================================================
+01 |     rngState: rng.getState(),
+02 |     edition,
+03 |     isAdEnabled,
+04 |     phase: opts?.startInTitle ? 'title' : 'prep',
+05 |     wave: 1,
+06 |     endless: false,
+07 |     difficulty,
+08 |     isDailyChallenge,
+09 |     dailyDateKey,
+10 |     tick: 0,
+11 |     elapsedMs: 0,
+12 |     waveElapsedMs: 0,
+13 |     totalCombatMs: 0,
+14 |     credits: startingCredits,
+15 |     score: 0,
+16 |     chipsEarned: 0,
+17 |     totalKills: 0,
+18 |     totalDamage: 0,
+19 |     waveDamage: 0,
+20 |     coreHp: startingHp,
+21 |     coreMaxHp: startingHp,
+22 |     breakerAvailable: true,
+23 |     breakerUsed: false,
+24 |     wechatReviveUsed: false,
+25 |     grid,
+26 |     expandedOuterCount,
+27 |     highVoltageUsesLeft: 3,
+28 |     overloadContractUsesLeft: 2,
+29 |     overloadContractsTaken: 0,
+30 |     nextWaveEnemyHpMult: 1,
+31 |     activeWaveEnemyHpMult: 1,
+32 |     shop: rolled.offers,
+33 |     rerollsThisWave: 0,
+34 |     activeProtocols: {},
+35 |     draftChoices: [],
+36 |     enemies: [],
+37 |     spawnQueue: [],
+38 |     nextSpawnTimerMs: 0,
+39 |     nextWaveLanes: getWaveActiveLanes(1),
+40 |     orbitAngle: 0,
+41 |     waveOrbitCritBonus: 0,
+42 |     maxMergeTierReached: 1,
+43 |     peakEstimatedDps: 0,
+44 |     peakSynergyLinks: 0,
+45 |     peakCreditsHeld: startingCredits,
+46 |     beams: [],
+47 |     rings: [],
+48 |     particles: [],
+49 |     floatingNumbers: [],
+50 |     screenShakeMs: 0,
+
+九格核心过载游戏软件 V1.0                                        第 25 页 / 共 60 页
+======================================================================================
+01 |     screenShakeMag: 0,
+02 |     hitstopMs: 0,
+03 |     waveBannerText: isDailyChallenge ? `每日同种子挑战 • ${dailyDateKey}` : '',
+04 |     waveBannerMs: isDailyChallenge ? 1500 : 0,
+05 |     onboardingStep: progress.runsCompleted > 0 || isDailyChallenge || difficulty > 0 ? 3 : 0,
+06 |     coachTipText: '',
+07 |     coachTipMs: 0,
+08 |     achievementToastText: '',
+09 |     achievementToastMs: 0,
+10 |     newlyUnlockedAchievements: [],
+11 |     speedMultiplier: 1,
+12 |     hasStartedFirstWave: false,
+13 |     nextEntityId: rolled.nextOfferId + 1,
+14 |     audioQueue: [],
+15 |     metaBonuses,
+16 |     progress,
+17 |   };
+18 | }
+19 | function pushAudio(state: GameState, cue: AudioCue): readonly AudioCue[] {
+20 |   return [...state.audioQueue, cue];
+21 | }
+22 | function applySingleProtocol(state: GameState, protocolId: string, rng: SeededRng): GameState {
+23 |   const currentStacks = state.activeProtocols[protocolId] ?? 0;
+24 |   const nextProtocols: Record<string, number> = {
+25 |     ...state.activeProtocols,
+26 |     [protocolId]: currentStacks + 1,
+27 |   };
+28 |   let nextState: GameState = {
+29 |     ...state,
+30 |     activeProtocols: nextProtocols,
+31 |     progress: recordCodexEntries(state.progress, { protocols: [protocolId] }),
+32 |   };
+33 |   if (protocolId === 'shield_matrix') {
+34 |     const newMax = nextState.coreMaxHp + 25;
+35 |     nextState = {
+36 |       ...nextState,
+37 |       coreMaxHp: newMax,
+38 |       coreHp: Math.min(newMax, nextState.coreHp + 35),
+39 |     };
+40 |   } else if (protocolId === 'free_expansion') {
+41 |     const res = unlockRandomAdjacentOuterCells(nextState.grid, 2, rng);
+42 |     nextState = {
+43 |       ...nextState,
+44 |       grid: res.grid,
+45 |       expandedOuterCount: nextState.expandedOuterCount + res.unlockedCount,
+46 |       credits: nextState.credits + 5,
+47 |     };
+48 |   } else if (protocolId === 'merchant_vip') {
+49 |     nextState = { ...nextState, credits: nextState.credits + 7 };
+50 |   } else if (protocolId === 'bank_dividend') {
+
+九格核心过载游戏软件 V1.0                                        第 26 页 / 共 60 页
+======================================================================================
+01 |     nextState = { ...nextState, credits: nextState.credits + 6 };
+02 |   } else if (protocolId === 'reactive_barrier') {
+03 |     const newMax = nextState.coreMaxHp + 15;
+04 |     nextState = {
+05 |       ...nextState,
+06 |       coreMaxHp: newMax,
+07 |       coreHp: Math.min(newMax, nextState.coreHp + 15),
+08 |     };
+09 |   } else if (protocolId === 'breaker_recharge') {
+10 |     nextState = {
+11 |       ...nextState,
+12 |       coreHp: Math.min(nextState.coreMaxHp, nextState.coreHp + 25),
+13 |       breakerAvailable: true,
+14 |     };
+15 |   }
+16 |   return nextState;
+17 | }
+18 | function finishDraftIntoNextPrep(state: GameState, rng: SeededRng): GameState {
+19 |   const nextWave = state.wave + 1;
+20 |   const summary = computeBoardSynergies(state);
+21 |   const interestStacks = getProtocolStacks(state, 'compound_interest');
+22 |   const interest =
+23 |     interestStacks > 0
+24 |       ? Math.min(14 * interestStacks, Math.floor(state.credits * 0.16 * interestStacks))
+25 |       : 0;
+26 |   const vipBonus = getProtocolStacks(state, 'merchant_vip') * 5;
+27 |   const waveReward =
+28 |     BALANCE_CONFIG.baseWaveReward +
+29 |     state.wave +
+30 |     state.metaBonuses.waveRewardBonus +
+31 |     summary.totalBankYield +
+32 |     interest +
+33 |     vipBonus;
+34 |   const rolled = rollShopOffers(
+35 |     nextWave,
+36 |     rng,
+37 |     state.shop,
+38 |     state.nextEntityId,
+39 |     true,
+40 |     state.metaBonuses.tier2ShopBonusChance,
+41 |     state.edition,
+42 |   );
+43 |   const next: GameState = {
+44 |     ...state,
+45 |     rngState: rng.getState(),
+46 |     phase: 'prep',
+47 |     wave: nextWave,
+48 |     credits: state.credits + waveReward,
+49 |     shop: rolled.offers,
+50 |     rerollsThisWave: 0,
+
+九格核心过载游戏软件 V1.0                                        第 27 页 / 共 60 页
+======================================================================================
+01 |     draftChoices: [],
+02 |     nextWaveLanes: getWaveActiveLanes(nextWave),
+03 |     waveElapsedMs: 0,
+04 |     waveDamage: 0,
+05 |     waveOrbitCritBonus: 0,
+06 |     nextEntityId: rolled.nextOfferId + 1,
+07 |     waveBannerText: nextWave % 4 === 0 ? `第 ${nextWave} 波 • BOSS 来袭警告` : `第 ${nextWave} 波 • 布阵阶段
+08 |     waveBannerMs: 1400,
+09 |     audioQueue: pushAudio(state, { id: 'click', pitch: 1.1 }),
+10 |   };
+11 |   return syncProgressAndAchievements(next);
+12 | }
+13 | export function applyGameAction(state: GameState, action: GameAction): GameState {
+14 |   if (COMPILE_ALLOW_ADS) {
+15 |     if (action.type === 'WECHAT_AD_EXPAND') {
+16 |       if (state.phase !== 'prep' || !state.isAdEnabled || state.highVoltageUsesLeft <= 0) {
+17 |         return state;
+18 |       }
+19 |       const rng = SeededRng.fromState(state.rngState);
+20 |       const res = unlockRandomAdjacentOuterCells(state.grid, 2, rng);
+21 |       if (res.unlockedCount === 0) return state;
+22 |       return {
+23 |         ...state,
+24 |         rngState: rng.getState(),
+25 |         grid: res.grid,
+26 |         expandedOuterCount: state.expandedOuterCount + res.unlockedCount,
+27 |         highVoltageUsesLeft: state.highVoltageUsesLeft - 1,
+28 |         audioQueue: pushAudio(state, { id: 'expand', pitch: 1.25 }),
+29 |       };
+30 |     }
+31 |     if (action.type === 'WECHAT_AD_TAKE_ALL_PROTOCOLS') {
+32 |       if (state.phase !== 'draft' || !state.isAdEnabled || state.overloadContractUsesLeft <= 0) 
+33 |         return state;
+34 |       }
+35 |       const rng = SeededRng.fromState(state.rngState);
+36 |       let nextState: GameState = {
+37 |         ...state,
+38 |         overloadContractUsesLeft: state.overloadContractUsesLeft - 1,
+39 |         overloadContractsTaken: state.overloadContractsTaken + 1,
+40 |       };
+41 |       for (const pid of state.draftChoices) {
+42 |         nextState = applySingleProtocol(nextState, pid, rng);
+43 |       }
+44 |       return finishDraftIntoNextPrep(nextState, rng);
+45 |     }
+46 |     if (action.type === 'WECHAT_AD_REVIVE') {
+47 |       if (state.phase !== 'gameover' || !state.isAdEnabled || state.wechatReviveUsed) {
+48 |         return state;
+49 |       }
+50 |       return {
+
+九格核心过载游戏软件 V1.0                                        第 28 页 / 共 60 页
+======================================================================================
+01 |         ...state,
+02 |         phase: 'combat',
+03 |         coreHp: state.coreMaxHp,
+04 |         wechatReviveUsed: true,
+05 |         enemies: state.enemies.filter((e) => e.isBoss),
+06 |         waveBannerText: '紧急护盾重启 • 满血再战!',
+07 |         waveBannerMs: 1300,
+08 |         audioQueue: pushAudio(state, { id: 'breaker', pitch: 1.2 }),
+09 |       };
+10 |     }
+11 |   }
+12 |   switch (action.type) {
+13 |     case 'DRAIN_AUDIO': {
+14 |       if (state.audioQueue.length === 0) return state;
+15 |       return { ...state, audioQueue: [] };
+16 |     }
+17 |     case 'DRAIN_ACHIEVEMENTS': {
+18 |       if (state.newlyUnlockedAchievements.length === 0) return state;
+19 |       return { ...state, newlyUnlockedAchievements: [] };
+20 |     }
+21 |     case 'SKIP_ONBOARDING': {
+22 |       return { ...state, onboardingStep: 3, coachTipText: '', coachTipMs: 0 };
+23 |     }
+24 |     case 'RETURN_TO_TITLE': {
+25 |       return { ...state, phase: 'title' };
+26 |     }
+27 |     case 'SET_DIFFICULTY': {
+28 |       const cap = state.edition === 'steam_demo' ? 0 : Math.min(state.progress.maxAscensionUnloc
+29 |       const clamped = Math.max(0, Math.min(cap, Math.trunc(action.difficulty)));
+30 |       return {
+31 |         ...state,
+32 |         difficulty: clamped,
+33 |         audioQueue: pushAudio(state, { id: 'click', pitch: 1 + clamped * 0.08 }),
+34 |       };
+35 |     }
+36 |     case 'BUY_TECH_NODE': {
+37 |       const res = purchaseTechUpgrade(state.progress, action.branch);
+38 |       if (!res.purchased) {
+39 |         return { ...state, audioQueue: pushAudio(state, { id: 'error', pitch: 0.7 }) };
+40 |       }
+41 |       const nextBonuses = computeMetaBonuses(res.progress.techLevels);
+42 |       const updated: GameState = {
+43 |         ...state,
+44 |         progress: res.progress,
+45 |         metaBonuses: nextBonuses,
+46 |         audioQueue: pushAudio(state, { id: 'merge', pitch: 1.15 }),
+47 |       };
+48 |       return syncProgressAndAchievements(updated);
+49 |     }
+50 |     case 'START_RUN': {
+
+九格核心过载游戏软件 V1.0                                        第 29 页 / 共 60 页
+======================================================================================
+01 |       const nextSeed = action.seed ?? ((state.seed + 104729) >>> 0);
+02 |       return createGameState({
+03 |         seed: nextSeed,
+04 |         edition: state.edition,
+05 |         startInTitle: false,
+06 |         difficulty: action.difficulty ?? state.difficulty,
+07 |         isDailyChallenge: Boolean(action.isDailyChallenge),
+08 |         ...(action.dailyDateKey !== undefined ? { dailyDateKey: action.dailyDateKey } : {}),
+09 |         progress: state.progress,
+10 |       });
+11 |     }
+12 |     case 'SET_SPEED': {
+13 |       return {
+14 |         ...state,
+15 |         speedMultiplier: action.speed,
+16 |         audioQueue: pushAudio(state, { id: 'click', pitch: action.speed === 2 ? 1.25 : 0.95 }),
+17 |       };
+18 |     }
+19 |     case 'TOGGLE_LOCK_OFFER': {
+20 |       if (state.phase !== 'prep') return state;
+21 |       const shop = state.shop.map((o) =>
+22 |         o.offerId === action.offerId && !o.purchased ? { ...o, locked: !o.locked } : o,
+23 |       );
+24 |       return { ...state, shop, audioQueue: pushAudio(state, { id: 'click', pitch: 1.15 }) };
+25 |     }
+26 |     case 'REROLL_SHOP': {
+27 |       if (state.phase !== 'prep') return state;
+28 |       const useAd = Boolean(action.viaAd && state.isAdEnabled);
+29 |       const tierDiscount = getProtocolStacks(state, 'tier_discount');
+30 |       const cost = useAd ? 0 : getRerollCost(state.rerollsThisWave, state.difficulty, tierDiscou
+31 |       if (state.credits < cost) {
+32 |         return { ...state, audioQueue: pushAudio(state, { id: 'error', pitch: 0.7 }) };
+33 |       }
+34 |       const rng = SeededRng.fromState(state.rngState);
+35 |       const rolled = rollShopOffers(
+36 |         state.wave,
+37 |         rng,
+38 |         state.shop,
+39 |         state.nextEntityId,
+40 |         true,
+41 |         state.metaBonuses.tier2ShopBonusChance,
+42 |         state.edition,
+43 |       );
+44 |       return {
+45 |         ...state,
+46 |         rngState: rng.getState(),
+47 |         credits: state.credits - cost,
+48 |         shop: rolled.offers,
+49 |         rerollsThisWave: state.rerollsThisWave + 1,
+50 |         nextEntityId: rolled.nextOfferId + 1,
+
+九格核心过载游戏软件 V1.0                                        第 30 页 / 共 60 页
+======================================================================================
+01 |         audioQueue: pushAudio(state, { id: 'click', pitch: 1.05 }),
+02 |       };
+03 |     }
+04 |     case 'UNLOCK_CELL': {
+05 |       if (state.phase !== 'prep') return state;
+06 |       if (!isCellExpandable(state.grid, action.col, action.row)) {
+07 |         return { ...state, audioQueue: pushAudio(state, { id: 'error', pitch: 0.7 }) };
+08 |       }
+09 |       const cost = getExpandCellCost(state.expandedOuterCount);
+10 |       if (state.credits < cost) {
+11 |         return { ...state, audioQueue: pushAudio(state, { id: 'error', pitch: 0.7 }) };
+12 |       }
+13 |       const idx = cellIndex(action.col, action.row);
+14 |       const target = state.grid[idx]!;
+15 |       const grid = state.grid.map((c, i) => (i === idx ? { ...target, unlocked: true } : c));
+16 |       const world = cellToWorld(action.col, action.row);
+17 |       const ring: RingFx = {
+18 |         id: state.nextEntityId,
+19 |         x: world.x,
+20 |         y: world.y,
+21 |         radius: 0.02,
+22 |         maxRadius: 0.14,
+23 |         color: '#38BDF8',
+24 |         ttlMs: 360,
+25 |         maxTtlMs: 360,
+26 |       };
+27 |       return {
+28 |         ...state,
+29 |         grid,
+30 |         credits: state.credits - cost,
+31 |         expandedOuterCount: state.expandedOuterCount + 1,
+32 |         rings: [...state.rings.slice(-(MAX_RINGS - 1)), ring],
+33 |         nextEntityId: state.nextEntityId + 1,
+34 |         audioQueue: pushAudio(state, { id: 'expand', pitch: 1.1 }),
+35 |       };
+36 |     }
+37 |     case 'HIGH_VOLTAGE_EXPAND': {
+38 |       if (state.phase !== 'prep' || state.isAdEnabled || state.highVoltageUsesLeft <= 0) {
+39 |         return state;
+40 |       }
+41 |       const rng = SeededRng.fromState(state.rngState);
+42 |       const res = unlockRandomAdjacentOuterCells(state.grid, 2, rng);
+43 |       if (res.unlockedCount === 0) {
+44 |         return { ...state, audioQueue: pushAudio(state, { id: 'error', pitch: 0.7 }) };
+45 |       }
+46 |       return {
+47 |         ...state,
+48 |         rngState: rng.getState(),
+49 |         grid: res.grid,
+50 |         expandedOuterCount: state.expandedOuterCount + res.unlockedCount,
+
+九格核心过载游戏软件 V1.0                                        第 31 页 / 共 60 页
+======================================================================================
+01 |     ctx.fillText('⚡', cx, cy + 1);
+02 |   }
+03 |   if (opts?.showPips !== false) {
+04 |     const pipY = cy + radius * 0.94;
+05 |     const pipSpacing = Math.max(5, radius * 0.34);
+06 |     const startX = cx - ((tier - 1) * pipSpacing) / 2;
+07 |     for (let i = 0; i < tier; i += 1) {
+08 |       ctx.fillStyle = tier === 4 ? '#C4B5FD' : '#F8FAFC';
+09 |       ctx.beginPath();
+10 |       ctx.arc(startX + i * pipSpacing, pipY, Math.max(1.8, radius * 0.11), 0, Math.PI * 2);
+11 |       ctx.fill();
+12 |     }
+13 |   }
+14 |   ctx.restore();
+15 | }
+16 | export function drawGuideArrow(
+17 |   ctx: Canvas2DContextLike,
+18 |   x1: number,
+19 |   y1: number,
+20 |   x2: number,
+21 |   y2: number,
+22 |   color: string,
+23 |   elapsedMs: number,
+24 | ): void {
+25 |   const mx = (x1 + x2) / 2;
+26 |   const my = (y1 + y2) / 2;
+27 |   const dx = x2 - x1;
+28 |   const dy = y2 - y1;
+29 |   const len = Math.max(1, Math.hypot(dx, dy));
+30 |   const curveOffset = Math.min(48, len * 0.18);
+31 |   const cx = mx - (dy / len) * curveOffset;
+32 |   const cy = my + (dx / len) * curveOffset;
+33 |   ctx.save();
+34 |   const steps = Math.max(10, Math.round(len / 14));
+35 |   const phase = (elapsedMs * 0.0022) % 1;
+36 |   ctx.strokeStyle = color;
+37 |   ctx.globalAlpha = 0.35;
+38 |   ctx.lineWidth = 3;
+39 |   ctx.beginPath();
+40 |   ctx.moveTo(x1, y1);
+41 |   for (let i = 1; i <= steps; i += 1) {
+42 |     const t = i / steps;
+43 |     const u = 1 - t;
+44 |     const px = u * u * x1 + 2 * u * t * cx + t * t * x2;
+45 |     const py = u * u * y1 + 2 * u * t * cy + t * t * y2;
+46 |     ctx.lineTo(px, py);
+47 |   }
+48 |   ctx.stroke();
+49 |   const beadCount = 6;
+50 |   ctx.fillStyle = color;
+
+九格核心过载游戏软件 V1.0                                        第 32 页 / 共 60 页
+======================================================================================
+01 |   for (let b = 0; b < beadCount; b += 1) {
+02 |     const t = (b / beadCount + phase) % 1;
+03 |     const u = 1 - t;
+04 |     const px = u * u * x1 + 2 * u * t * cx + t * t * x2;
+05 |     const py = u * u * y1 + 2 * u * t * cy + t * t * y2;
+06 |     ctx.globalAlpha = 0.45 + 0.55 * Math.sin(t * Math.PI);
+07 |     ctx.beginPath();
+08 |     ctx.arc(px, py, 4.2, 0, Math.PI * 2);
+09 |     ctx.fill();
+10 |   }
+11 |   const tangentX = x2 - cx;
+12 |   const tangentY = y2 - cy;
+13 |   const angle = Math.atan2(tangentY, tangentX);
+14 |   ctx.globalAlpha = 0.96;
+15 |   ctx.translate(x2, y2);
+16 |   ctx.rotate(angle);
+17 |   ctx.beginPath();
+18 |   ctx.moveTo(2, 0);
+19 |   ctx.lineTo(-13, -7.5);
+20 |   ctx.lineTo(-9, 0);
+21 |   ctx.lineTo(-13, 7.5);
+22 |   ctx.closePath();
+23 |   ctx.fill();
+24 |   ctx.restore();
+25 | }
+26 | export function drawEnemyGlyph(
+27 |   ctx: Canvas2DContextLike,
+28 |   enemy: EnemyEntity,
+29 |   sx: number,
+30 |   sy: number,
+31 |   radiusPx: number,
+32 |   elapsedMs: number,
+33 | ): void {
+34 |   const def = ENEMY_CATALOG[enemy.kind];
+35 |   const color = enemy.hitFlashMs > 0 ? '#FFFFFF' : def.color;
+36 |   const angleToCenter = Math.atan2(-enemy.y, -enemy.x);
+37 |   ctx.save();
+38 |   if (enemy.chillMs > 0) {
+39 |     ctx.strokeStyle = 'rgba(96, 165, 250, 0.75)';
+40 |     ctx.lineWidth = 2;
+41 |     ctx.beginPath();
+42 |     ctx.arc(sx, sy, radiusPx + 4, 0, Math.PI * 2);
+43 |     ctx.stroke();
+44 |   }
+45 |   if (enemy.shield > 0) {
+46 |     ctx.strokeStyle = '#38BDF8';
+47 |     ctx.lineWidth = 2.4;
+48 |     ctx.beginPath();
+49 |     ctx.arc(sx, sy, radiusPx + 2.5, 0, Math.PI * 2);
+50 |     ctx.stroke();
+
+九格核心过载游戏软件 V1.0                                        第 33 页 / 共 60 页
+======================================================================================
+01 |   }
+02 |   ctx.fillStyle = color;
+03 |   ctx.strokeStyle = '#080D1A';
+04 |   ctx.lineWidth = 1.5;
+05 |   if (enemy.kind === 'runner' || enemy.kind === 'rusher' || enemy.kind === 'swarm') {
+06 |     traceRegularPolygon(ctx, sx, sy, radiusPx, 3, angleToCenter);
+07 |     ctx.fill();
+08 |     ctx.stroke();
+09 |   } else if (enemy.kind === 'tank' || enemy.kind === 'armored') {
+10 |     traceRegularPolygon(ctx, sx, sy, radiusPx, enemy.kind === 'armored' ? 8 : 6, elapsedMs * 0.0
+11 |     ctx.fill();
+12 |     ctx.stroke();
+13 |     ctx.strokeStyle = '#FFEDD5';
+14 |     ctx.lineWidth = enemy.kind === 'armored' ? 2.2 : 1.5;
+15 |     traceRegularPolygon(ctx, sx, sy, radiusPx * 0.56, 6, -elapsedMs * 0.0008);
+16 |     ctx.stroke();
+17 |   } else if (enemy.kind === 'splitter') {
+18 |     traceRegularPolygon(ctx, sx, sy, radiusPx, 4, Math.PI / 4 + elapsedMs * 0.0012);
+19 |     ctx.fill();
+20 |     ctx.stroke();
+21 |   } else if (enemy.kind === 'shielder' || enemy.kind === 'leech') {
+22 |     traceRegularPolygon(ctx, sx, sy, radiusPx, 4, angleToCenter);
+23 |     ctx.fill();
+24 |     ctx.stroke();
+25 |   } else if (enemy.kind === 'healer') {
+26 |     const w = radiusPx * 0.42;
+27 |     const l = radiusPx * 0.92;
+28 |     ctx.fillRect(sx - w, sy - l, w * 2, l * 2);
+29 |     ctx.fillRect(sx - l, sy - w, l * 2, w * 2);
+30 |     ctx.strokeRect(sx - w, sy - l, w * 2, l * 2);
+31 |   } else if (enemy.kind === 'phaser') {
+32 |     traceRegularPolygon(ctx, sx, sy, radiusPx, 3, angleToCenter);
+33 |     ctx.fill();
+34 |     ctx.strokeStyle = '#F3E8FF';
+35 |     ctx.lineWidth = 1.6;
+36 |     traceRegularPolygon(ctx, sx, sy, radiusPx * 0.6, 3, angleToCenter + Math.PI);
+37 |     ctx.stroke();
+38 |   } else if (enemy.kind === 'carrier') {
+39 |     traceRegularPolygon(ctx, sx, sy, radiusPx, 5, elapsedMs * 0.0006);
+40 |     ctx.fill();
+41 |     ctx.stroke();
+42 |     ctx.fillStyle = '#EDE9FE';
+43 |     ctx.beginPath();
+44 |     ctx.arc(sx, sy, radiusPx * 0.3, 0, Math.PI * 2);
+45 |     ctx.fill();
+46 |   } else {
+47 |     traceRegularPolygon(ctx, sx, sy, radiusPx, 8, elapsedMs * 0.001);
+48 |     ctx.fillStyle = enemy.hitFlashMs > 0 ? '#FFFFFF' : 'rgba(244, 63, 94, 0.35)';
+49 |     ctx.fill();
+50 |     ctx.strokeStyle = color;
+
+九格核心过载游戏软件 V1.0                                        第 34 页 / 共 60 页
+======================================================================================
+01 |     ctx.lineWidth = 3;
+02 |     ctx.stroke();
+03 |     traceRegularPolygon(ctx, sx, sy, radiusPx * 0.62, 6, -elapsedMs * 0.0018);
+04 |     ctx.fillStyle = color;
+05 |     ctx.fill();
+06 |     ctx.fillStyle = '#FFF1F2';
+07 |     ctx.beginPath();
+08 |     ctx.arc(sx, sy, radiusPx * 0.24, 0, Math.PI * 2);
+09 |     ctx.fill();
+10 |   }
+11 |   if (!enemy.isBoss && (enemy.hp < enemy.maxHp || enemy.shield > 0)) {
+12 |     const barW = Math.max(18, radiusPx * 2.1);
+13 |     const barH = 3;
+14 |     const bx = sx - barW / 2;
+15 |     const by = sy - radiusPx - 7;
+16 |     ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+17 |     ctx.fillRect(bx, by, barW, barH);
+18 |     const ratio = Math.max(0, Math.min(1, enemy.hp / enemy.maxHp));
+19 |     ctx.fillStyle = enemy.shield > 0 ? '#38BDF8' : '#FB7185';
+20 |     ctx.fillRect(bx, by, barW * ratio, barH);
+21 |   }
+22 |   ctx.restore();
+23 | }
+24 | export function drawCircuitTrace(
+25 |   ctx: Canvas2DContextLike,
+26 |   x1: number,
+27 |   y1: number,
+28 |   x2: number,
+29 |   y2: number,
+30 |   color: string,
+31 |   elapsedMs: number,
+32 |   highlighted: boolean,
+33 | ): void {
+34 |   ctx.save();
+35 |   ctx.strokeStyle = color;
+36 |   ctx.globalAlpha = highlighted ? 0.9 : 0.45;
+37 |   ctx.lineWidth = highlighted ? 3.5 : 2.2;
+38 |   ctx.lineCap = 'round';
+39 |   ctx.beginPath();
+40 |   ctx.moveTo(x1, y1);
+41 |   ctx.lineTo(x2, y2);
+42 |   ctx.stroke();
+43 |   const t = ((elapsedMs * 0.0014) % 1 + 1) % 1;
+44 |   const px = x1 + (x2 - x1) * t;
+45 |   const py = y1 + (y2 - y1) * t;
+46 |   ctx.globalAlpha = highlighted ? 1 : 0.8;
+47 |   ctx.fillStyle = '#F8FAFC';
+48 |   ctx.beginPath();
+49 |   ctx.arc(px, py, highlighted ? 3.5 : 2.4, 0, Math.PI * 2);
+50 |   ctx.fill();
+
+九格核心过载游戏软件 V1.0                                        第 35 页 / 共 60 页
+======================================================================================
+01 |   ctx.restore();
+02 | }
+03 | export function drawLightningBolt(
+04 |   ctx: Canvas2DContextLike,
+05 |   x1: number,
+06 |   y1: number,
+07 |   x2: number,
+08 |   y2: number,
+09 |   color: string,
+10 |   width: number,
+11 |   seed: number,
+12 | ): void {
+13 |   const dx = x2 - x1;
+14 |   const dy = y2 - y1;
+15 |   const len = Math.max(1, Math.sqrt(dx * dx + dy * dy));
+16 |   const nx = -dy / len;
+17 |   const ny = dx / len;
+18 |   const segments = 4;
+19 |   ctx.save();
+20 |   ctx.lineCap = 'round';
+21 |   ctx.lineJoin = 'round';
+22 |   const trace = (): void => {
+23 |     ctx.beginPath();
+24 |     ctx.moveTo(x1, y1);
+25 |     for (let i = 1; i < segments; i += 1) {
+26 |       const t = i / segments;
+27 |       const jitter = Math.sin(seed * 13.7 + i * 7.3) * Math.min(12, len * 0.12);
+28 |       ctx.lineTo(x1 + dx * t + nx * jitter, y1 + dy * t + ny * jitter);
+29 |     }
+30 |     ctx.lineTo(x2, y2);
+31 |   };
+32 |   trace();
+33 |   ctx.strokeStyle = color;
+34 |   ctx.globalAlpha = 0.35;
+35 |   ctx.lineWidth = width * 2.5;
+36 |   ctx.stroke();
+37 |   trace();
+38 |   ctx.strokeStyle = '#F8FAFC';
+39 |   ctx.globalAlpha = 0.95;
+40 |   ctx.lineWidth = Math.max(1.2, width * 0.75);
+41 |   ctx.stroke();
+42 |   ctx.restore();
+43 | }
+44 | export function drawAmbientCircuitBg(
+45 |   ctx: Canvas2DContextLike,
+46 |   width: number,
+47 |   height: number,
+48 |   elapsedMs: number,
+49 | ): void {
+50 |   ctx.save();
+
+九格核心过载游戏软件 V1.0                                        第 36 页 / 共 60 页
+======================================================================================
+01 |   const bg = ctx.createRadialGradient(
+02 |     width * 0.5,
+03 |     height * 0.28,
+04 |     24,
+05 |     width * 0.5,
+06 |     height * 0.45,
+07 |     Math.max(width, height) * 0.78,
+08 |   );
+09 |   bg.addColorStop(0, '#1B2D56');
+10 |   bg.addColorStop(0.5, '#101A36');
+11 |   bg.addColorStop(1, '#0A1022');
+12 |   ctx.fillStyle = bg;
+13 |   ctx.fillRect(0, 0, width, height);
+14 |   const motes = [
+15 |     { rx: 0.16, ry: 0.18, r: 44, color: 'rgba(56, 189, 248, 0.08)', speed: 0.0007 },
+16 |     { rx: 0.84, ry: 0.24, r: 52, color: 'rgba(245, 158, 11, 0.075)', speed: 0.0006 },
+17 |     { rx: 0.22, ry: 0.78, r: 48, color: 'rgba(167, 139, 250, 0.075)', speed: 0.00055 },
+18 |     { rx: 0.8, ry: 0.76, r: 42, color: 'rgba(52, 211, 153, 0.07)', speed: 0.00065 },
+19 |   ];
+20 |   for (let i = 0; i < motes.length; i += 1) {
+21 |     const m = motes[i]!;
+22 |     const mx = width * m.rx + Math.sin(elapsedMs * m.speed + i * 2.1) * 18;
+23 |     const my = height * m.ry + Math.cos(elapsedMs * m.speed * 0.85 + i) * 14;
+24 |     const g = ctx.createRadialGradient(mx, my, 2, mx, my, m.r);
+25 |     g.addColorStop(0, m.color);
+26 |     g.addColorStop(1, 'rgba(10, 16, 34, 0)');
+27 |     ctx.fillStyle = g;
+28 |     ctx.beginPath();
+29 |     ctx.arc(mx, my, m.r, 0, Math.PI * 2);
+30 |     ctx.fill();
+31 |   }
+32 |   ctx.fillStyle = 'rgba(226, 232, 240, 0.24)';
+33 |   for (let i = 0; i < 18; i += 1) {
+34 |     const sx = ((i * 197.3) % 1) * width;
+35 |     const sy = ((i * 313.7 + elapsedMs * 0.000004 * (i % 3 + 1)) % 1) * height;
+36 |     const twinkle = 0.4 + 0.6 * Math.sin(elapsedMs * 0.003 + i * 1.9);
+37 |     ctx.globalAlpha = twinkle * 0.45;
+38 |     ctx.beginPath();
+39 |     ctx.arc(sx, sy, i % 3 === 0 ? 1.8 : 1.1, 0, Math.PI * 2);
+40 |     ctx.fill();
+41 |   }
+42 |   ctx.restore();
+43 | }
+44 | export function drawTitleLiveDemo(
+45 |   ctx: Canvas2DContextLike,
+46 |   cx: number,
+47 |   cy: number,
+48 |   scale: number,
+49 |   elapsedMs: number,
+50 |   coreLabel: string,
+
+九格核心过载游戏软件 V1.0                                        第 37 页 / 共 60 页
+======================================================================================
+01 | ): void {
+02 |   ctx.save();
+03 |   const s = Math.max(0.68, Math.min(1.15, scale));
+04 |   const spacing = 54 * s;
+05 |   const glow = ctx.createRadialGradient(cx, cy, 10 * s, cx, cy, 132 * s);
+06 |   glow.addColorStop(0, 'rgba(56, 189, 248, 0.24)');
+07 |   glow.addColorStop(0.6, 'rgba(56, 189, 248, 0.06)');
+08 |   glow.addColorStop(1, 'rgba(56, 189, 248, 0)');
+09 |   ctx.fillStyle = glow;
+10 |   ctx.beginPath();
+11 |   ctx.arc(cx, cy, 132 * s, 0, Math.PI * 2);
+12 |   ctx.fill();
+13 |   ctx.strokeStyle = 'rgba(94, 234, 212, 0.24)';
+14 |   ctx.lineWidth = 1.6;
+15 |   ctx.beginPath();
+16 |   ctx.arc(cx, cy, 82 * s, 0, Math.PI * 2);
+17 |   ctx.stroke();
+18 |   const prismX = cx - spacing;
+19 |   const laserX = cx + spacing;
+20 |   drawCircuitTrace(ctx, prismX, cy, cx, cy, '#F59E0B', elapsedMs, true);
+21 |   drawCircuitTrace(ctx, cx, cy, laserX, cy, '#38BDF8', elapsedMs, true);
+22 |   const cycle = (elapsedMs % 1500) / 1500;
+23 |   const targetA = {
+24 |     x: cx + (132 - Math.min(1, cycle * 1.15) * 42) * s,
+25 |     y: cy - (50 - Math.min(1, cycle * 1.15) * 14) * s,
+26 |     color: '#FB7185',
+27 |   };
+28 |   const targetB = {
+29 |     x: cx + (126 - Math.min(1, cycle * 1.15) * 36) * s,
+30 |     y: cy + (44 - Math.min(1, cycle * 1.15) * 14) * s,
+31 |     color: '#A78BFA',
+32 |   };
+33 |   const isFiring = cycle >= 0.48 && cycle <= 0.68;
+34 |   const isPopping = cycle > 0.62 && cycle <= 0.88;
+35 |   const aimAngle = Math.atan2(targetA.y - cy, targetA.x - laserX);
+36 |   if (isFiring) {
+37 |     const beamAlpha = 1 - Math.abs(cycle - 0.58) / 0.12;
+38 |     for (const tgt of [targetA, targetB]) {
+39 |       ctx.save();
+40 |       ctx.lineCap = 'round';
+41 |       ctx.globalAlpha = Math.max(0.2, beamAlpha * 0.45);
+42 |       ctx.strokeStyle = '#38BDF8';
+43 |       ctx.lineWidth = 8 * s;
+44 |       ctx.beginPath();
+45 |       ctx.moveTo(laserX, cy);
+46 |       ctx.lineTo(tgt.x, tgt.y);
+47 |       ctx.stroke();
+48 |       ctx.globalAlpha = Math.max(0.4, beamAlpha);
+49 |       ctx.strokeStyle = '#F8FAFC';
+50 |       ctx.lineWidth = 2.6 * s;
+
+九格核心过载游戏软件 V1.0                                        第 38 页 / 共 60 页
+======================================================================================
+01 |       ctx.beginPath();
+02 |       ctx.moveTo(laserX, cy);
+03 |       ctx.lineTo(tgt.x, tgt.y);
+04 |       ctx.stroke();
+05 |       ctx.restore();
+06 |     }
+07 |   }
+08 |   if (cycle < 0.65) {
+09 |     const fadeIn = Math.min(1, cycle / 0.16);
+10 |     for (const tgt of [targetA, targetB]) {
+11 |       ctx.save();
+12 |       ctx.globalAlpha = fadeIn;
+13 |       ctx.fillStyle = tgt.color;
+14 |       ctx.beginPath();
+15 |       ctx.arc(tgt.x, tgt.y, 10.5 * s, 0, Math.PI * 2);
+16 |       ctx.fill();
+17 |       ctx.strokeStyle = '#FFFFFF';
+18 |       ctx.lineWidth = 1.6;
+19 |       ctx.stroke();
+20 |       ctx.fillStyle = '#0B1528';
+21 |       ctx.beginPath();
+22 |       ctx.arc(tgt.x - 3 * s, tgt.y - 1 * s, 2.2 * s, 0, Math.PI * 2);
+23 |       ctx.fill();
+24 |       ctx.restore();
+25 |     }
+26 |   }
+27 |   if (isPopping) {
+28 |     const p = (cycle - 0.62) / 0.26;
+29 |     for (const tgt of [targetA, targetB]) {
+30 |       ctx.save();
+31 |       ctx.globalAlpha = Math.max(0, 1 - p);
+32 |       ctx.strokeStyle = '#FACC15';
+33 |       ctx.lineWidth = 2.2;
+34 |       ctx.beginPath();
+35 |       ctx.arc(tgt.x, tgt.y, (8 + p * 22) * s, 0, Math.PI * 2);
+36 |       ctx.stroke();
+37 |       for (let k = 0; k < 6; k += 1) {
+38 |         const a = (k * Math.PI) / 3 + p * 0.5;
+39 |         ctx.fillStyle = k % 2 === 0 ? '#FACC15' : tgt.color;
+40 |         ctx.beginPath();
+41 |         ctx.arc(tgt.x + Math.cos(a) * p * 24 * s, tgt.y + Math.sin(a) * p * 24 * s, 2.6 * s, 0, 
+42 |         ctx.fill();
+43 |       }
+44 |       ctx.restore();
+45 |     }
+46 |   }
+47 |   const tileR = 24 * s;
+48 |   for (const tx of [prismX, cx, laserX]) {
+49 |     ctx.fillStyle = tx === cx ? 'rgba(56, 189, 248, 0.18)' : 'rgba(28, 43, 75, 0.85)';
+50 |     ctx.strokeStyle = tx === cx ? 'rgba(56, 189, 248, 0.65)' : 'rgba(99, 127, 179, 0.42)';
+
+九格核心过载游戏软件 V1.0                                        第 39 页 / 共 60 页
+======================================================================================
+01 |     ctx.lineWidth = 1.5;
+02 |     ctx.beginPath();
+03 |     ctx.arc(tx, cy, tileR, 0, Math.PI * 2);
+04 |     ctx.fill();
+05 |     ctx.stroke();
+06 |   }
+07 |   drawModuleGlyph(ctx, 'prism', 2, prismX, cy, 17 * s, { elapsedMs, showPips: false });
+08 |   drawCoreGlyph(ctx, cx, cy, 22 * s, 1, '100', elapsedMs, true, coreLabel);
+09 |   drawModuleGlyph(ctx, 'laser', 3, laserX, cy, 18 * s, { elapsedMs, aimAngle, showPips: false })
+10 |   ctx.restore();
+11 | }
+12 | export function drawDangerVignette(
+13 |   ctx: Canvas2DContextLike,
+14 |   rect: { readonly x: number; readonly y: number; readonly width: number; readonly height: numbe
+15 |   intensity: number,
+16 |   color: string,
+17 | ): void {
+18 |   if (intensity <= 0.01) return;
+19 |   ctx.save();
+20 |   const cornerLen = Math.min(34, Math.min(rect.width, rect.height) * 0.12);
+21 |   ctx.strokeStyle = color;
+22 |   ctx.globalAlpha = Math.min(0.85, intensity * 0.72);
+23 |   ctx.lineWidth = 3;
+24 |   ctx.lineCap = 'round';
+25 |   const x0 = rect.x + 6;
+26 |   const y0 = rect.y + 6;
+27 |   const x1 = rect.x + rect.width - 6;
+28 |   const y1 = rect.y + rect.height - 6;
+29 |   ctx.beginPath();
+30 |   ctx.moveTo(x0, y0 + cornerLen);
+31 |   ctx.lineTo(x0, y0);
+32 |   ctx.lineTo(x0 + cornerLen, y0);
+33 |   ctx.moveTo(x1 - cornerLen, y0);
+34 |   ctx.lineTo(x1, y0);
+35 |   ctx.lineTo(x1, y0 + cornerLen);
+36 |   ctx.moveTo(x0, y1 - cornerLen);
+37 |   ctx.lineTo(x0, y1);
+38 |   ctx.lineTo(x0 + cornerLen, y1);
+39 |   ctx.moveTo(x1 - cornerLen, y1);
+40 |   ctx.lineTo(x1, y1);
+41 |   ctx.lineTo(x1, y1 - cornerLen);
+42 |   ctx.stroke();
+43 |   ctx.restore();
+44 | }
+45 | export function drawGearIcon(
+46 |   ctx: Canvas2DContextLike,
+47 |   cx: number,
+48 |   cy: number,
+49 |   radius: number,
+50 |   color: string,
+
+九格核心过载游戏软件 V1.0                                        第 40 页 / 共 60 页
+======================================================================================
+01 |   muted = false,
+02 | ): void {
+03 |   ctx.save();
+04 |   ctx.translate(cx, cy);
+05 |   const teeth = 8;
+06 |   const outerR = radius;
+07 |   const innerR = radius * 0.72;
+08 |   const holeR = radius * 0.34;
+09 |   ctx.beginPath();
+10 |   for (let i = 0; i < teeth * 2; i += 1) {
+11 |     const a = (i * Math.PI) / teeth;
+12 |     const r = i % 2 === 0 ? outerR : innerR;
+13 |     const x = Math.cos(a) * r;
+14 |     const y = Math.sin(a) * r;
+15 |     if (i === 0) ctx.moveTo(x, y);
+16 |     else ctx.lineTo(x, y);
+17 |   }
+18 |   ctx.closePath();
+19 |   ctx.strokeStyle = color;
+20 |   ctx.lineWidth = Math.max(1.8, radius * 0.22);
+21 |   ctx.lineJoin = 'round';
+22 |   ctx.stroke();
+23 |   ctx.beginPath();
+24 |   ctx.arc(0, 0, holeR, 0, Math.PI * 2);
+25 |   ctx.stroke();
+26 |   if (muted) {
+27 |     ctx.strokeStyle = '#FB7185';
+28 |     ctx.lineWidth = Math.max(2.2, radius * 0.25);
+29 |     ctx.lineCap = 'round';
+30 |     ctx.beginPath();
+31 |     ctx.moveTo(-radius * 0.9, radius * 0.9);
+32 |     ctx.lineTo(radius * 0.9, -radius * 0.9);
+33 |     ctx.stroke();
+34 |   }
+35 |   ctx.restore();
+36 | }
+37 | export function drawRestartIcon(
+38 |   ctx: Canvas2DContextLike,
+39 |   cx: number,
+40 |   cy: number,
+41 |   radius: number,
+42 |   color: string,
+43 | ): void {
+44 |   ctx.save();
+45 |   ctx.translate(cx, cy);
+46 |   const r = radius * 0.78;
+47 |   ctx.strokeStyle = color;
+48 |   ctx.fillStyle = color;
+49 |   ctx.lineWidth = Math.max(2.1, radius * 0.25);
+50 |   ctx.lineCap = 'round';
+
+九格核心过载游戏软件 V1.0                                        第 41 页 / 共 60 页
+======================================================================================
+01 |   const startA = -Math.PI * 0.72;
+02 |   const endA = Math.PI * 0.88;
+03 |   ctx.beginPath();
+04 |   ctx.arc(0, 0, r, startA, endA, false);
+05 |   ctx.stroke();
+06 |   const ax = Math.cos(startA) * r;
+07 |   const ay = Math.sin(startA) * r;
+08 |   const head = Math.max(4, radius * 0.48);
+09 |   ctx.beginPath();
+10 |   ctx.moveTo(ax - head * 0.35, ay + head * 0.35);
+11 |   ctx.lineTo(ax - head * 0.95, ay - head * 0.55);
+12 |   ctx.lineTo(ax + head * 0.55, ay - head * 0.55);
+13 |   ctx.closePath();
+14 |   ctx.fill();
+15 |   ctx.restore();
+16 | }
+17 | export {
+18 |   drawFittedText,
+19 |   fillRoundedRect,
+20 |   pointInRect,
+21 |   strokeRoundedRect,
+22 |   syncCanvasResolution,
+23 |   traceRoundedRect,
+24 |   wrapCanvasText,
+25 |   type Rect,
+26 | } from './canvas.js';
+27 | export { clamp, easeOutBack, easeOutCubic, lerp } from './easing.js';
+28 | export { FixedTimestepLoop, type FixedLoopHandlers } from './loop.js';
+29 | export {
+30 |   drawCanvasButton,
+31 |   drawCanvasPanel,
+32 |   type CanvasButtonSpec,
+33 |   type CanvasButtonVisualState,
+34 | } from './ui.js';
+35 | export {
+36 |   computeHelloWorldLayout,
+37 |   HelloWorldApp,
+38 |   type HelloWorldLayout,
+39 |   type HelloWorldSnapshot,
+40 | } from './helloWorldApp.js';
+41 | export * from './hexcore/index.js';
+42 | import type { IPlatformHost } from '@my-game/core';
+43 | export interface FixedLoopHandlers {
+44 |   readonly fixedStepMs: number;
+45 |   readonly onUpdate: (dtMs: number) => void;
+46 |   readonly onRender: (fps: number) => void;
+47 | }
+48 | export class FixedTimestepLoop {
+49 |   private readonly host: IPlatformHost;
+50 |   private readonly handlers: FixedLoopHandlers;
+
+九格核心过载游戏软件 V1.0                                        第 42 页 / 共 60 页
+======================================================================================
+01 |   private rafHandle: number | null = null;
+02 |   private lastTimestampMs: number | null = null;
+03 |   private accumulatorMs = 0;
+04 |   private smoothedFps = 60;
+05 |   private running = false;
+06 |   constructor(host: IPlatformHost, handlers: FixedLoopHandlers) {
+07 |     this.host = host;
+08 |     this.handlers = handlers;
+09 |   }
+10 |   public start(): void {
+11 |     if (this.running) {
+12 |       return;
+13 |     }
+14 |     this.running = true;
+15 |     this.lastTimestampMs = null;
+16 |     this.accumulatorMs = 0;
+17 |     this.rafHandle = this.host.requestFrame(this.tick);
+18 |   }
+19 |   public stop(): void {
+20 |     if (!this.running) {
+21 |       return;
+22 |     }
+23 |     this.running = false;
+24 |     if (this.rafHandle !== null) {
+25 |       this.host.cancelFrame(this.rafHandle);
+26 |       this.rafHandle = null;
+27 |     }
+28 |   }
+29 |   private readonly tick = (timestampMs: number): void => {
+30 |     if (!this.running) {
+31 |       return;
+32 |     }
+33 |     const nowMs = Number.isFinite(timestampMs) ? timestampMs : this.host.now();
+34 |     if (this.lastTimestampMs === null) {
+35 |       this.lastTimestampMs = nowMs;
+36 |     }
+37 |     const rawDelta = Math.max(0, Math.min(100, nowMs - this.lastTimestampMs));
+38 |     this.lastTimestampMs = nowMs;
+39 |     if (rawDelta > 0.5) {
+40 |       const instantFps = 1000 / rawDelta;
+41 |       this.smoothedFps = this.smoothedFps * 0.9 + Math.min(240, instantFps) * 0.1;
+42 |     }
+43 |     this.accumulatorMs += rawDelta;
+44 |     const step = this.handlers.fixedStepMs;
+45 |     let guard = 0;
+46 |     while (this.accumulatorMs >= step && guard < 6) {
+47 |       this.handlers.onUpdate(step);
+48 |       this.accumulatorMs -= step;
+49 |       guard += 1;
+50 |     }
+
+九格核心过载游戏软件 V1.0                                        第 43 页 / 共 60 页
+======================================================================================
+01 |     this.handlers.onRender(Math.round(this.smoothedFps));
+02 |     this.rafHandle = this.host.requestFrame(this.tick);
+03 |   };
+04 | }
+05 | import type { Canvas2DContextLike } from '@my-game/core';
+06 | import { drawFittedText, fillRoundedRect, strokeRoundedRect, type Rect } from './canvas.js';
+07 | export interface CanvasButtonSpec {
+08 |   readonly id: string;
+09 |   readonly label: string;
+10 |   readonly rect: Rect;
+11 |   readonly accent: string;
+12 |   readonly textColor?: string;
+13 |   readonly glow?: boolean;
+14 |   readonly variant?: 'primary' | 'secondary' | 'subtle';
+15 | }
+16 | export interface CanvasButtonVisualState {
+17 |   readonly hovered: boolean;
+18 |   readonly pressed: boolean;
+19 |   readonly pulse?: number;
+20 | }
+21 | export function drawCanvasPanel(
+22 |   ctx: Canvas2DContextLike,
+23 |   rect: Rect,
+24 |   opts: {
+25 |     readonly fill: string;
+26 |     readonly border: string;
+27 |     readonly radius?: number;
+28 |     readonly lineWidth?: number;
+29 |     readonly topSheen?: boolean;
+30 |   },
+31 | ): void {
+32 |   const radius = opts.radius ?? 16;
+33 |   fillRoundedRect(ctx, rect, radius, opts.fill);
+34 |   if (opts.topSheen !== false && rect.height >= 40) {
+35 |     ctx.save();
+36 |     const grad = ctx.createLinearGradient(rect.x, rect.y, rect.x, rect.y + Math.min(36, rect.hei
+37 |     grad.addColorStop(0, 'rgba(226, 232, 240, 0.09)');
+38 |     grad.addColorStop(1, 'rgba(226, 232, 240, 0)');
+39 |     fillRoundedRect(
+40 |       ctx,
+41 |       {
+42 |         x: rect.x + 1,
+43 |         y: rect.y + 1,
+44 |         width: rect.width - 2,
+45 |         height: Math.min(36, rect.height * 0.35),
+46 |       },
+47 |       Math.max(4, radius - 1),
+48 |       grad,
+49 |     );
+50 |     ctx.restore();
+
+九格核心过载游戏软件 V1.0                                        第 44 页 / 共 60 页
+======================================================================================
+01 |   }
+02 |   strokeRoundedRect(ctx, rect, radius, opts.border, opts.lineWidth ?? 1.4);
+03 | }
+04 | function getPrimaryGradientStops(accent: string): readonly [string, string, string] {
+05 |   const up = accent.toUpperCase();
+06 |   if (up === '#38BDF8') return ['#5EEAD4', '#0EA5E9', '#061526'];
+07 |   if (up === '#34D399') return ['#6EE7B7', '#059669', '#051F18'];
+08 |   if (up === '#F59E0B' || up === '#FACC15') return ['#FDE047', '#EA580C', '#1F1104'];
+09 |   if (up === '#FB7185') return ['#FDA4AF', '#E11D48', '#FFFFFF'];
+10 |   if (up === '#A78BFA') return ['#C4B5FD', '#7C3AED', '#FFFFFF'];
+11 |   return [accent, accent, '#080D1A'];
+12 | }
+13 | export function drawCanvasButton(
+14 |   ctx: Canvas2DContextLike,
+15 |   spec: CanvasButtonSpec,
+16 |   visual: CanvasButtonVisualState,
+17 | ): void {
+18 |   const { rect, accent, label } = spec;
+19 |   const variant = spec.variant ?? (spec.glow ? 'primary' : 'secondary');
+20 |   const cx = rect.x + rect.width / 2;
+21 |   const cy = rect.y + rect.height / 2;
+22 |   const pressOffset = visual.pressed ? 2.5 : 0;
+23 |   const scale = visual.pressed ? 0.968 : visual.hovered ? 1.018 : 1;
+24 |   const radius = variant === 'primary' ? 15 : 12;
+25 |   ctx.save();
+26 |   ctx.translate(cx, cy + pressOffset);
+27 |   if (scale !== 1) {
+28 |     ctx.scale(scale, scale);
+29 |   }
+30 |   const localRect: Rect = {
+31 |     x: -rect.width / 2,
+32 |     y: -rect.height / 2,
+33 |     width: rect.width,
+34 |     height: rect.height,
+35 |   };
+36 |   if (variant === 'primary') {
+37 |     const [topColor, botColor, defaultText] = getPrimaryGradientStops(accent);
+38 |     const pulse = visual.pulse ?? 0.5;
+39 |     if (!visual.pressed) {
+40 |       ctx.save();
+41 |       ctx.globalAlpha = 0.22 + pulse * 0.16;
+42 |       strokeRoundedRect(
+43 |         ctx,
+44 |         {
+45 |           x: localRect.x - 3,
+46 |           y: localRect.y - 3,
+47 |           width: localRect.width + 6,
+48 |           height: localRect.height + 6,
+49 |         },
+50 |         radius + 3,
+
+九格核心过载游戏软件 V1.0                                        第 45 页 / 共 60 页
+======================================================================================
+01 |         topColor,
+02 |         5,
+03 |       );
+04 |       ctx.restore();
+05 |       fillRoundedRect(
+06 |         ctx,
+07 |         { x: localRect.x, y: localRect.y + 4, width: localRect.width, height: localRect.height }
+08 |         radius,
+09 |         'rgba(4, 10, 24, 0.65)',
+10 |       );
+11 |     }
+12 |     const grad = ctx.createLinearGradient(0, localRect.y, 0, localRect.y + localRect.height);
+13 |     grad.addColorStop(0, topColor);
+14 |     grad.addColorStop(1, botColor);
+15 |     fillRoundedRect(ctx, localRect, radius, grad);
+16 |     if (!visual.pressed) {
+17 |       const gloss = ctx.createLinearGradient(0, localRect.y, 0, localRect.y + localRect.height *
+18 |       gloss.addColorStop(0, 'rgba(255, 255, 255, 0.34)');
+19 |       gloss.addColorStop(1, 'rgba(255, 255, 255, 0)');
+20 |       fillRoundedRect(
+21 |         ctx,
+22 |         {
+23 |           x: localRect.x + 2,
+24 |           y: localRect.y + 2,
+25 |           width: localRect.width - 4,
+26 |           height: Math.max(10, localRect.height * 0.44),
+27 |         },
+28 |         Math.max(4, radius - 2),
+29 |         gloss,
+30 |       );
+31 |     }
+32 |     strokeRoundedRect(ctx, localRect, radius, 'rgba(255, 255, 255, 0.45)', 1.5);
+33 |     ctx.fillStyle = spec.textColor ?? defaultText;
+34 |     ctx.textAlign = 'center';
+35 |     ctx.textBaseline = 'middle';
+36 |     drawFittedText(
+37 |       ctx,
+38 |       label,
+39 |       0,
+40 |       0.5,
+41 |       Math.max(40, localRect.width - 24),
+42 |       rect.height >= 48 ? 18 : rect.height <= 36 ? 14 : 16,
+43 |       '700',
+44 |       11,
+45 |     );
+46 |     ctx.restore();
+47 |     return;
+48 |   }
+49 |   if (visual.hovered && !visual.pressed) {
+50 |     ctx.save();
+
+九格核心过载游戏软件 V1.0                                        第 46 页 / 共 60 页
+======================================================================================
+01 |     ctx.globalAlpha = 0.14;
+02 |     strokeRoundedRect(
+03 |       ctx,
+04 |       {
+05 |         x: localRect.x - 2,
+06 |         y: localRect.y - 2,
+07 |         width: localRect.width + 4,
+08 |         height: localRect.height + 4,
+09 |       },
+10 |       radius + 2,
+11 |       accent,
+12 |       3.5,
+13 |     );
+14 |     ctx.restore();
+15 |   }
+16 |   if (!visual.pressed && variant === 'secondary') {
+17 |     fillRoundedRect(
+18 |       ctx,
+19 |       { x: localRect.x, y: localRect.y + 3, width: localRect.width, height: localRect.height },
+20 |       radius,
+21 |       'rgba(4, 10, 26, 0.48)',
+22 |     );
+23 |   }
+24 |   const fill = visual.pressed
+25 |     ? accent
+26 |     : variant === 'subtle'
+27 |       ? visual.hovered
+28 |         ? 'rgba(38, 56, 94, 0.92)'
+29 |         : 'rgba(24, 37, 66, 0.78)'
+30 |       : visual.hovered
+31 |         ? '#263B63'
+32 |         : '#1B2B4B';
+33 |   const border = visual.hovered || visual.pressed ? accent : variant === 'subtle' ? 'rgba(99, 12
+34 |   const labelColor = visual.pressed ? '#080D1A' : (spec.textColor ?? '#F8FAFC');
+35 |   fillRoundedRect(ctx, localRect, radius, fill);
+36 |   if (!visual.pressed) {
+37 |     const grad = ctx.createLinearGradient(0, localRect.y, 0, localRect.y + localRect.height * 0.
+38 |     grad.addColorStop(0, visual.hovered ? 'rgba(255, 255, 255, 0.12)' : 'rgba(255, 255, 255, 0.0
+39 |     grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+40 |     fillRoundedRect(
+41 |       ctx,
+42 |       {
+43 |         x: localRect.x + 1,
+44 |         y: localRect.y + 1,
+45 |         width: localRect.width - 2,
+46 |         height: Math.max(8, localRect.height * 0.48),
+47 |       },
+48 |       Math.max(4, radius - 1),
+49 |       grad,
+50 |     );
+
+九格核心过载游戏软件 V1.0                                        第 47 页 / 共 60 页
+======================================================================================
+01 |   }
+02 |   strokeRoundedRect(ctx, localRect, radius, border, visual.hovered ? 1.8 : 1.3);
+03 |   if (!visual.pressed && variant === 'secondary' && localRect.width >= 82) {
+04 |     ctx.fillStyle = accent;
+05 |     ctx.beginPath();
+06 |     ctx.arc(localRect.x + 12, 0, 3.2, 0, Math.PI * 2);
+07 |     ctx.fill();
+08 |   }
+09 |   ctx.fillStyle = labelColor;
+10 |   ctx.textAlign = 'center';
+11 |   ctx.textBaseline = 'middle';
+12 |   drawFittedText(
+13 |     ctx,
+14 |     label,
+15 |     variant === 'secondary' && localRect.width >= 82 ? 4 : 0,
+16 |     0.5,
+17 |     Math.max(36, localRect.width - (variant === 'secondary' && localRect.width >= 82 ? 28 : 16))
+18 |     rect.height <= 34 ? 12 : 14,
+19 |     '700',
+20 |     10,
+21 |   );
+22 |   ctx.restore();
+23 | }
+24 | import { HexCoreApp } from '@my-game/engine';
+25 | import { WechatPlatformAdapter } from './wechatAdapter.js';
+26 | function bootstrapWechatMiniGame(): void {
+27 |   const adapter = new WechatPlatformAdapter();
+28 |   const app = new HexCoreApp(adapter, { startInTitle: true });
+29 |   app.start();
+30 | }
+31 | bootstrapWechatMiniGame();
+32 | import type {
+33 |   AdPlacementKind,
+34 |   AudioPlayOptions,
+35 |   AudioSettings,
+36 |   BgmMode,
+37 |   CanvasLike,
+38 |   EditionType,
+39 |   IPlatformHost,
+40 |   KeyInputEvent,
+41 |   LocaleCode,
+42 |   PointerInputEvent,
+43 |   RewardedAdResult,
+44 |   ShareGamePayload,
+45 |   Unsubscribe,
+46 |   ViewportInfo,
+47 | } from '@my-game/core';
+48 | import type { WxCanvas, WxRewardedVideoAd, WxTouchEvent, WxWebAudioContextLike } from './wxTypes
+49 | export interface WechatAdUnitConfig {
+50 |   readonly expand_grid: string;
+
+九格核心过载游戏软件 V1.0                                        第 48 页 / 共 60 页
+======================================================================================
+01 |   readonly take_all_protocols: string;
+02 |   readonly revive_core: string;
+03 | }
+04 | const DEFAULT_AD_UNITS: WechatAdUnitConfig = {
+05 |   expand_grid: 'adunit-placeholder-expand-grid',
+06 |   take_all_protocols: 'adunit-placeholder-take-all',
+07 |   revive_core: 'adunit-placeholder-revive-core',
+08 | };
+09 | const MAX_REWARDED_ADS_PER_SESSION = 12;
+10 | const BASS_SEQ_CALM = [73.42, 73.42, 87.31, 87.31, 98.0, 98.0, 82.41, 87.31];
+11 | const BASS_SEQ_BOSS = [73.42, 146.83, 73.42, 130.81, 87.31, 174.61, 82.41, 164.81];
+12 | const ARP_SEQ_PREP = [293.66, 0, 440.0, 0, 349.23, 0, 523.25, 0, 329.63, 0, 440.0, 0, 392.0, 0, 
+13 | const ARP_SEQ_COMBAT = [
+14 |   293.66, 349.23, 440.0, 523.25,
+15 |   440.0, 349.23, 392.0, 587.33,
+16 |   329.63, 440.0, 523.25, 659.25,
+17 |   587.33, 440.0, 392.0, 349.23,
+18 | ];
+19 | const ARP_SEQ_BOSS = [
+20 |   293.66, 311.13, 440.0, 587.33,
+21 |   293.66, 440.0, 622.25, 587.33,
+22 |   349.23, 440.0, 523.25, 698.46,
+23 |   659.25, 587.33, 440.0, 311.13,
+24 | ];
+25 | export class WechatPlatformAdapter implements IPlatformHost {
+26 |   public readonly edition: EditionType = 'wechat_iaa';
+27 |   public readonly isAdEnabled = true;
+28 |   private readonly canvas: WxCanvas;
+29 |   private readonly adUnits: WechatAdUnitConfig;
+30 |   private readonly memoryStorage = new Map<string, string>();
+31 |   private readonly adCache = new Map<string, WxRewardedVideoAd>();
+32 |   private adInFlight = false;
+33 |   private sessionAdCount = 0;
+34 |   private audioCtx: WxWebAudioContextLike | null = null;
+35 |   private bgmMode: BgmMode = 'off';
+36 |   private bgmPausedByLifecycle = false;
+37 |   private audioSettings: AudioSettings = {
+38 |     muted: false,
+39 |     sfxVolume: 0.75,
+40 |     bgmVolume: 0.48,
+41 |   };
+42 |   private bgmTimer: number | null = null;
+43 |   private bgmStep = 0;
+44 |   private bgmNextNoteTime = 0;
+45 |   private lastShareTitle = '九格核心过载 — 3分钟一局的硬核电路策略塔防！';
+46 |   constructor(adUnits: Partial<WechatAdUnitConfig> = {}) {
+47 |     if (typeof wx === 'undefined') {
+48 |       throw new Error('WechatPlatformAdapter requires the WeChat Mini-Game global `wx` runtime.'
+49 |     }
+50 |     this.adUnits = { ...DEFAULT_AD_UNITS, ...adUnits };
+
+九格核心过载游戏软件 V1.0                                        第 49 页 / 共 60 页
+======================================================================================
+01 |     this.canvas = wx.createCanvas();
+02 |     this.setupShareHandlers();
+03 |     this.setupLifecycleHandlers();
+04 |     this.preloadRewardedAds();
+05 |   }
+06 |   public getCanvas(): CanvasLike {
+07 |     return this.canvas;
+08 |   }
+09 |   public getViewport(): ViewportInfo {
+10 |     const info = wx?.getWindowInfo ? wx.getWindowInfo() : wx!.getSystemInfoSync();
+11 |     const width = Math.max(1, Math.round(info.windowWidth));
+12 |     const height = Math.max(1, Math.round(info.windowHeight));
+13 |     const dpr = Math.max(1, Math.min(3, info.pixelRatio || 2));
+14 |     const rawSafeTop = info.safeArea ? info.safeArea.top : (info.statusBarHeight ?? 0);
+15 |     let capsuleBottom = 0;
+16 |     try {
+17 |       const menuRect = wx?.getMenuButtonBoundingClientRect?.();
+18 |       if (menuRect && menuRect.bottom > 0) {
+19 |         capsuleBottom = menuRect.bottom + 6;
+20 |       }
+21 |     } catch {
+22 |     }
+23 |     const safeTop = Math.max(0, Math.min(112, Math.round(Math.max(rawSafeTop, capsuleBottom))));
+24 |     const safeBottom = info.safeArea ? Math.max(0, Math.round(height - info.safeArea.bottom)) : 
+25 |     return {
+26 |       width,
+27 |       height,
+28 |       dpr,
+29 |       orientation: width >= height ? 'landscape' : 'portrait',
+30 |       safeTop,
+31 |       safeBottom,
+32 |     };
+33 |   }
+34 |   public async storageGet(key: string): Promise<string | null> {
+35 |     try {
+36 |       const val = wx!.getStorageSync(key);
+37 |       if (typeof val === 'string' && val.length > 0) {
+38 |         return val;
+39 |       }
+40 |       return this.memoryStorage.get(key) ?? null;
+41 |     } catch {
+42 |       return this.memoryStorage.get(key) ?? null;
+43 |     }
+44 |   }
+45 |   public async storageSet(key: string, value: string): Promise<void> {
+46 |     this.memoryStorage.set(key, value);
+47 |     try {
+48 |       wx!.setStorageSync(key, value);
+49 |     } catch {
+50 |     }
+
+九格核心过载游戏软件 V1.0                                        第 50 页 / 共 60 页
+======================================================================================
+01 |   }
+02 |   public getAdLabel(placement: AdPlacementKind, usesLeft: number, locale: LocaleCode): string {
+03 |     if (placement === 'expand') {
+04 |       switch (locale) {
+05 |         case 'zh-TW':
+06 |           return `看廣告擴2格 (${usesLeft})`;
+07 |         case 'en':
+08 |           return `Watch Ad +2 Tiles (${usesLeft})`;
+09 |         case 'ja':
+10 |           return `広告視聴 +2マス (${usesLeft})`;
+11 |         case 'ko':
+12 |           return `광고 보고 +2칸 (${usesLeft})`;
+13 |         default:
+14 |           return `看广告扩2格 (${usesLeft})`;
+15 |       }
+16 |     }
+17 |     if (placement === 'take_all') {
+18 |       switch (locale) {
+19 |         case 'zh-TW':
+20 |           return `觀看激勵影片：3 條協議全都要！(餘 ${usesLeft} 次)`;
+21 |         case 'en':
+22 |           return `Watch Rewarded Video: Take All 3! (${usesLeft} left)`;
+23 |         case 'ja':
+24 |           return `広告視聴：3種すべて獲得！(残 ${usesLeft})`;
+25 |         case 'ko':
+26 |           return `리워드 광고: 3개 모두 획득! (${usesLeft}회)`;
+27 |         default:
+28 |           return `观看激励视频：3 条协议全都要！(余 ${usesLeft} 次)`;
+29 |       }
+30 |     }
+31 |     switch (locale) {
+32 |       case 'zh-TW':
+33 |         return '看激勵影片滿血復活再戰';
+34 |       case 'en':
+35 |         return 'Watch Video: Full Core Revive';
+36 |       case 'ja':
+37 |         return '広告視聴でコア全回復リトライ';
+38 |       case 'ko':
+39 |         return '광고 보고 실드 100% 부활';
+40 |       default:
+41 |         return '看激励视频满血复活再战';
+42 |     }
+43 |   }
+44 |   public async showRewardedAd(placementId: string): Promise<RewardedAdResult> {
+45 |     if (this.adInFlight) {
+46 |       return { completed: false, reason: 'ad_already_in_flight' };
+47 |     }
+48 |     if (this.sessionAdCount >= MAX_REWARDED_ADS_PER_SESSION) {
+49 |       return { completed: false, reason: 'session_cap_reached' };
+50 |     }
+
+九格核心过载游戏软件 V1.0                                        第 51 页 / 共 60 页
+======================================================================================
+01 |     const adUnitId = this.resolveAdUnitId(placementId);
+02 |     const envVersion = wx?.getAccountInfoSync?.().miniProgram?.envVersion ?? 'develop';
+03 |     if (adUnitId.startsWith('adunit-placeholder-') && envVersion !== 'release') {
+04 |       this.sessionAdCount += 1;
+05 |       return { completed: true, reason: 'dev_placeholder_grant' };
+06 |     }
+07 |     if (!wx?.createRewardedVideoAd) {
+08 |       return { completed: false, reason: 'sdk_unsupported' };
+09 |     }
+10 |     this.adInFlight = true;
+11 |     const prevPaused = this.bgmPausedByLifecycle;
+12 |     this.bgmPausedByLifecycle = true;
+13 |     this.syncBgmScheduler();
+14 |     try {
+15 |       let ad = this.adCache.get(adUnitId);
+16 |       if (!ad) {
+17 |         ad = wx.createRewardedVideoAd({ adUnitId });
+18 |         this.adCache.set(adUnitId, ad);
+19 |       }
+20 |       const result = await new Promise<RewardedAdResult>((resolve) => {
+21 |         let settled = false;
+22 |         const finish = (res: RewardedAdResult): void => {
+23 |           if (settled) return;
+24 |           settled = true;
+25 |           ad!.offClose?.(onClose);
+26 |           ad!.offError?.(onError);
+27 |           resolve(res);
+28 |         };
+29 |         const onClose = (res?: { readonly isEnded?: boolean }): void => {
+30 |           const completed = res === undefined ? true : Boolean(res.isEnded);
+31 |           if (completed) {
+32 |             this.sessionAdCount += 1;
+33 |           }
+34 |           finish({
+35 |             completed,
+36 |             reason: completed ? 'rewarded_completed' : 'user_closed_early',
+37 |           });
+38 |         };
+39 |         const onError = (err: { readonly errCode?: number; readonly errMsg?: string }): void => 
+40 |           finish({
+41 |             completed: false,
+42 |             reason: err.errMsg ? `ad_error_${err.errCode ?? 0}:${err.errMsg}` : 'ad_load_failed'
+43 |           });
+44 |         };
+45 |         ad!.onClose(onClose);
+46 |         ad!.onError(onError);
+47 |         ad!.show().catch(() => {
+48 |           ad!
+49 |             .load()
+50 |             .then(() => ad!.show())
+
+九格核心过载游戏软件 V1.0                                        第 52 页 / 共 60 页
+======================================================================================
+01 |             .catch(() => finish({ completed: false, reason: 'ad_show_failed' }));
+02 |         });
+03 |       });
+04 |       return result;
+05 |     } finally {
+06 |       this.adInFlight = false;
+07 |       this.bgmPausedByLifecycle = prevPaused;
+08 |       this.syncBgmScheduler();
+09 |     }
+10 |   }
+11 |   public async unlockAchievement(_achievementId: string): Promise<void> {
+12 |   }
+13 |   public shareGame(payload: ShareGamePayload): void {
+14 |     this.lastShareTitle = payload.title;
+15 |     const imageUrl = payload.imageUrl ?? this.captureShareImage();
+16 |     try {
+17 |       wx?.shareAppMessage?.({
+18 |         title: payload.title,
+19 |         ...(imageUrl ? { imageUrl } : {}),
+20 |         ...(payload.query ? { query: payload.query } : {}),
+21 |       });
+22 |     } catch {
+23 |     }
+24 |   }
+25 |   public setAudioSettings(settings: AudioSettings): void {
+26 |     this.audioSettings = {
+27 |       muted: Boolean(settings.muted),
+28 |       sfxVolume: Math.max(0, Math.min(1, settings.sfxVolume)),
+29 |       bgmVolume: Math.max(0, Math.min(1, settings.bgmVolume)),
+30 |     };
+31 |     this.syncBgmScheduler();
+32 |   }
+33 |   public setBgmMode(mode: BgmMode): void {
+34 |     if (this.bgmMode === mode) return;
+35 |     this.bgmMode = mode;
+36 |     this.syncBgmScheduler();
+37 |   }
+38 |   public playAudio(id: string, opts?: AudioPlayOptions): void {
+39 |     if (this.audioSettings.muted || this.audioSettings.sfxVolume <= 0.01 || this.bgmPausedByLife
+40 |       return;
+41 |     }
+42 |     const ctx = this.ensureAudioContext();
+43 |     if (!ctx) return;
+44 |     try {
+45 |       const now = ctx.currentTime;
+46 |       const pitch = opts?.pitch ?? 1;
+47 |       const baseVol =
+48 |         Math.min(0.2, Math.max(0.012, (opts?.volume ?? 0.28) * 0.26)) *
+49 |         this.audioSettings.sfxVolume;
+50 |       const playTone = (
+
+九格核心过载游戏软件 V1.0                                        第 53 页 / 共 60 页
+======================================================================================
+01 |         type: 'sine' | 'square' | 'sawtooth' | 'triangle',
+02 |         fStart: number,
+03 |         fEnd: number,
+04 |         dur: number,
+05 |         delay = 0,
+06 |         volScale = 1,
+07 |       ): void => {
+08 |         const osc = ctx.createOscillator();
+09 |         const gain = ctx.createGain();
+10 |         osc.type = type;
+11 |         osc.frequency.setValueAtTime(Math.max(40, fStart * pitch), now + delay);
+12 |         osc.frequency.exponentialRampToValueAtTime(Math.max(40, fEnd * pitch), now + delay + dur
+13 |         gain.gain.setValueAtTime(Math.max(0.0002, baseVol * volScale), now + delay);
+14 |         gain.gain.exponentialRampToValueAtTime(0.0001, now + delay + dur);
+15 |         osc.connect(gain);
+16 |         gain.connect(ctx.destination);
+17 |         osc.start(now + delay);
+18 |         osc.stop(now + delay + dur + 0.015);
+19 |       };
+20 |       switch (id) {
+21 |         case 'laser':
+22 |           playTone('triangle', 760, 320, 0.075, 0, 0.65);
+23 |           break;
+24 |         case 'arc':
+25 |           playTone('sawtooth', 920, 480, 0.06, 0, 0.45);
+26 |           break;
+27 |         case 'frost':
+28 |           playTone('sine', 520, 820, 0.11, 0, 0.6);
+29 |           break;
+30 |         case 'pulse':
+31 |         case 'nova':
+32 |           playTone('sawtooth', 210, 72, 0.16, 0, 0.9);
+33 |           break;
+34 |         case 'merge':
+35 |         case 'wave_clear':
+36 |         case 'achievement':
+37 |           playTone('triangle', 440, 440, 0.08, 0, 0.85);
+38 |           playTone('sine', 659, 880, 0.15, 0.07, 0.95);
+39 |           break;
+40 |         case 'hit_core':
+41 |           playTone('sawtooth', 160, 65, 0.15, 0, 1.0);
+42 |           break;
+43 |         case 'breaker':
+44 |         case 'boss_kill':
+45 |           playTone('sawtooth', 200, 72, 0.24, 0, 1.0);
+46 |           playTone('triangle', 523, 1046, 0.22, 0.08, 0.9);
+47 |           break;
+48 |         case 'error':
+49 |           playTone('square', 190, 140, 0.09, 0, 0.55);
+50 |           break;
+
+九格核心过载游戏软件 V1.0                                        第 54 页 / 共 60 页
+======================================================================================
+01 |         default:
+02 |           playTone('sine', 480, 600, 0.065, 0, 0.65);
+03 |           break;
+04 |       }
+05 |     } catch {
+06 |     }
+07 |   }
+08 |   public now(): number {
+09 |     return Date.now();
+10 |   }
+11 |   public requestFrame(callback: (timestampMs: number) => void): number {
+12 |     return requestAnimationFrame(callback);
+13 |   }
+14 |   public cancelFrame(handle: number): void {
+15 |     cancelAnimationFrame(handle);
+16 |   }
+17 |   public onPointer(listener: (event: PointerInputEvent) => void): Unsubscribe {
+18 |     const emit = (e: WxTouchEvent, type: PointerInputEvent['type']): void => {
+19 |       const touch = e.changedTouches[0] ?? e.touches[0];
+20 |       if (!touch) return;
+21 |       if (type === 'down') {
+22 |         this.ensureAudioContext();
+23 |         this.syncBgmScheduler();
+24 |       }
+25 |       listener({
+26 |         type,
+27 |         x: touch.clientX,
+28 |         y: touch.clientY,
+29 |         pointerId: touch.identifier,
+30 |       });
+31 |     };
+32 |     const onStart = (e: WxTouchEvent): void => emit(e, 'down');
+33 |     const onMove = (e: WxTouchEvent): void => emit(e, 'move');
+34 |     const onEnd = (e: WxTouchEvent): void => emit(e, 'up');
+35 |     const onCancel = (e: WxTouchEvent): void => emit(e, 'cancel');
+36 |     wx!.onTouchStart(onStart);
+37 |     wx!.onTouchMove(onMove);
+38 |     wx!.onTouchEnd(onEnd);
+39 |     wx!.onTouchCancel(onCancel);
+40 |     return () => {
+41 |       wx?.offTouchStart?.(onStart);
+42 |       wx?.offTouchMove?.(onMove);
+43 |       wx?.offTouchEnd?.(onEnd);
+44 |       wx?.offTouchCancel?.(onCancel);
+45 |       if (this.bgmTimer !== null) {
+46 |         clearInterval(this.bgmTimer);
+47 |         this.bgmTimer = null;
+48 |       }
+49 |     };
+50 |   }
+
+九格核心过载游戏软件 V1.0                                        第 55 页 / 共 60 页
+======================================================================================
+01 |   public onKey(_listener: (event: KeyInputEvent) => void): Unsubscribe {
+02 |     return () => undefined;
+03 |   }
+04 |   public onResize(listener: (viewport: ViewportInfo) => void): Unsubscribe {
+05 |     const handle = (): void => listener(this.getViewport());
+06 |     wx?.onWindowResize?.(handle);
+07 |     return () => {
+08 |       wx?.offWindowResize?.(handle);
+09 |     };
+10 |   }
+11 |   private resolveAdUnitId(placementId: string): string {
+12 |     if (placementId === 'expand_grid') return this.adUnits.expand_grid;
+13 |     if (placementId === 'take_all_protocols') return this.adUnits.take_all_protocols;
+14 |     if (placementId === 'revive_core') return this.adUnits.revive_core;
+15 |     return this.adUnits.expand_grid;
+16 |   }
+17 |   private preloadRewardedAds(): void {
+18 |     if (!wx?.createRewardedVideoAd) return;
+19 |     for (const unitId of Object.values(this.adUnits)) {
+20 |       if (unitId.startsWith('adunit-placeholder-')) continue;
+21 |       try {
+22 |         const ad = wx.createRewardedVideoAd({ adUnitId: unitId });
+23 |         this.adCache.set(unitId, ad);
+24 |         void ad.load().catch(() => undefined);
+25 |       } catch {
+26 |       }
+27 |     }
+28 |   }
+29 |   private setupShareHandlers(): void {
+30 |     try {
+31 |       wx?.showShareMenu?.({
+32 |         withShareTicket: true,
+33 |         menus: ['shareAppMessage', 'shareTimeline'],
+34 |       });
+35 |       wx?.onShareAppMessage?.(() => {
+36 |         const imageUrl = this.captureShareImage();
+37 |         return {
+38 |           title: this.lastShareTitle,
+39 |           ...(imageUrl ? { imageUrl } : {}),
+40 |         };
+41 |       });
+42 |     } catch {
+43 |     }
+44 |   }
+45 |   private captureShareImage(): string | undefined {
+46 |     try {
+47 |       if (!this.canvas.toTempFilePathSync) return undefined;
+48 |       const w = this.canvas.width;
+49 |       const h = this.canvas.height;
+50 |       const cropH = Math.min(h, Math.round((w * 4) / 5));
+
+九格核心过载游戏软件 V1.0                                        第 56 页 / 共 60 页
+======================================================================================
+01 |       const cropY = Math.max(0, Math.round((h - cropH) / 2));
+02 |       return this.canvas.toTempFilePathSync({
+03 |         x: 0,
+04 |         y: cropY,
+05 |         width: w,
+06 |         height: cropH,
+07 |         destWidth: 500,
+08 |         destHeight: 400,
+09 |         fileType: 'png',
+10 |       });
+11 |     } catch {
+12 |       return undefined;
+13 |     }
+14 |   }
+15 |   private setupLifecycleHandlers(): void {
+16 |     wx?.onHide?.(() => {
+17 |       this.bgmPausedByLifecycle = true;
+18 |       this.syncBgmScheduler();
+19 |       void this.audioCtx?.suspend?.();
+20 |     });
+21 |     wx?.onShow?.(() => {
+22 |       this.bgmPausedByLifecycle = false;
+23 |       void this.audioCtx?.resume();
+24 |       this.syncBgmScheduler();
+25 |     });
+26 |   }
+27 |   private ensureAudioContext(): WxWebAudioContextLike | null {
+28 |     try {
+29 |       if (!this.audioCtx && wx?.createWebAudioContext) {
+30 |         this.audioCtx = wx.createWebAudioContext();
+31 |       }
+32 |       if (this.audioCtx && this.audioCtx.state === 'suspended') {
+33 |         void this.audioCtx.resume();
+34 |       }
+35 |       return this.audioCtx;
+36 |     } catch {
+37 |       return null;
+38 |     }
+39 |   }
+40 |   private syncBgmScheduler(): void {
+41 |     const shouldPlay =
+42 |       !this.bgmPausedByLifecycle &&
+43 |       this.bgmMode !== 'off' &&
+44 |       !this.audioSettings.muted &&
+45 |       this.audioSettings.bgmVolume > 0.01;
+46 |     if (!shouldPlay) {
+47 |       if (this.bgmTimer !== null) {
+48 |         clearInterval(this.bgmTimer);
+49 |         this.bgmTimer = null;
+50 |       }
+
+九格核心过载游戏软件 V1.0                                        第 57 页 / 共 60 页
+======================================================================================
+01 |       return;
+02 |     }
+03 |     if (this.bgmTimer === null) {
+04 |       this.bgmNextNoteTime = this.audioCtx ? this.audioCtx.currentTime + 0.06 : 0;
+05 |       this.bgmTimer = setInterval(() => this.tickBgmScheduler(), 95);
+06 |     }
+07 |   }
+08 |   private tickBgmScheduler(): void {
+09 |     if (this.bgmPausedByLifecycle || this.bgmMode === 'off' || this.audioSettings.muted) {
+10 |       return;
+11 |     }
+12 |     const ctx = this.audioCtx;
+13 |     if (!ctx || ctx.state !== 'running') return;
+14 |     const bpm = this.bgmMode === 'boss' ? 124 : this.bgmMode === 'combat' ? 114 : 96;
+15 |     const stepDur = 60 / bpm / 2;
+16 |     if (this.bgmNextNoteTime < ctx.currentTime - 0.15) {
+17 |       this.bgmNextNoteTime = ctx.currentTime + 0.04;
+18 |     }
+19 |     while (this.bgmNextNoteTime < ctx.currentTime + 0.22) {
+20 |       this.scheduleBgmStep(ctx, this.bgmStep, this.bgmNextNoteTime, stepDur);
+21 |       this.bgmNextNoteTime += stepDur;
+22 |       this.bgmStep = (this.bgmStep + 1) % 32;
+23 |     }
+24 |   }
+25 |   private scheduleBgmStep(
+26 |     ctx: WxWebAudioContextLike,
+27 |     step: number,
+28 |     time: number,
+29 |     stepDur: number,
+30 |   ): void {
+31 |     const masterGain = this.audioSettings.bgmVolume * 0.08;
+32 |     if (masterGain <= 0.0005) return;
+33 |     const mode = this.bgmMode;
+34 |     const stepInBar = step % 16;
+35 |     const bassIdx = Math.floor(step / 4) % 8;
+36 |     const playBass =
+37 |       mode === 'boss'
+38 |         ? step % 2 === 0
+39 |         : mode === 'combat'
+40 |           ? step % 4 === 0 || step % 16 === 10
+41 |           : step % 8 === 0;
+42 |     if (playBass) {
+43 |       const freq =
+44 |         mode === 'boss' ? BASS_SEQ_BOSS[step % BASS_SEQ_BOSS.length]! : BASS_SEQ_CALM[bassIdx]!;
+45 |       const osc = ctx.createOscillator();
+46 |       const filter = ctx.createBiquadFilter();
+47 |       const gain = ctx.createGain();
+48 |       osc.type = mode === 'boss' ? 'sawtooth' : 'triangle';
+49 |       osc.frequency.setValueAtTime(freq, time);
+50 |       filter.type = 'lowpass';
+
+九格核心过载游戏软件 V1.0                                        第 58 页 / 共 60 页
+======================================================================================
+01 |       filter.frequency.setValueAtTime(mode === 'boss' ? 420 : 280, time);
+02 |       const dur = mode === 'boss' ? stepDur * 1.4 : stepDur * 3.0;
+03 |       gain.gain.setValueAtTime(0.0001, time);
+04 |       gain.gain.linearRampToValueAtTime(masterGain * 0.8, time + 0.025);
+05 |       gain.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+06 |       osc.connect(filter);
+07 |       filter.connect(gain);
+08 |       gain.connect(ctx.destination);
+09 |       osc.start(time);
+10 |       osc.stop(time + dur + 0.02);
+11 |     }
+12 |     const arpSeq =
+13 |       mode === 'boss' ? ARP_SEQ_BOSS : mode === 'combat' ? ARP_SEQ_COMBAT : ARP_SEQ_PREP;
+14 |     const arpFreq = arpSeq[stepInBar] ?? 0;
+15 |     if (arpFreq > 0 && (mode !== 'title' || step % 4 === 0)) {
+16 |       const osc = ctx.createOscillator();
+17 |       const gain = ctx.createGain();
+18 |       osc.type = mode === 'boss' ? 'triangle' : 'sine';
+19 |       osc.frequency.setValueAtTime(arpFreq, time);
+20 |       const dur = mode === 'combat' || mode === 'boss' ? stepDur * 0.85 : stepDur * 1.5;
+21 |       gain.gain.setValueAtTime(0.0001, time);
+22 |       gain.gain.linearRampToValueAtTime(masterGain * 0.42, time + 0.012);
+23 |       gain.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+24 |       osc.connect(gain);
+25 |       gain.connect(ctx.destination);
+26 |       osc.start(time);
+27 |       osc.stop(time + dur + 0.02);
+28 |     }
+29 |   }
+30 | }
+31 | import type { CanvasLike } from '@my-game/core';
+32 | export interface WxTouch {
+33 |   readonly identifier: number;
+34 |   readonly clientX: number;
+35 |   readonly clientY: number;
+36 | }
+37 | export interface WxTouchEvent {
+38 |   readonly touches: readonly WxTouch[];
+39 |   readonly changedTouches: readonly WxTouch[];
+40 |   readonly timeStamp: number;
+41 | }
+42 | export interface WxSafeArea {
+43 |   readonly left: number;
+44 |   readonly right: number;
+45 |   readonly top: number;
+46 |   readonly bottom: number;
+47 |   readonly width: number;
+48 |   readonly height: number;
+49 | }
+50 | export interface WxWindowInfo {
+
+九格核心过载游戏软件 V1.0                                        第 59 页 / 共 60 页
+======================================================================================
+01 |   readonly windowWidth: number;
+02 |   readonly windowHeight: number;
+03 |   readonly pixelRatio: number;
+04 |   readonly safeArea?: WxSafeArea;
+05 |   readonly statusBarHeight?: number;
+06 | }
+07 | export interface WxCanvas extends CanvasLike {
+08 |   toTempFilePathSync?(opts: {
+09 |     readonly x?: number;
+10 |     readonly y?: number;
+11 |     readonly width?: number;
+12 |     readonly height?: number;
+13 |     readonly destWidth?: number;
+14 |     readonly destHeight?: number;
+15 |     readonly fileType?: 'jpg' | 'png';
+16 |     readonly quality?: number;
+17 |   }): string;
+18 | }
+19 | export interface WxRewardedVideoAd {
+20 |   load(): Promise<void>;
+21 |   show(): Promise<void>;
+22 |   onLoad?(cb: () => void): void;
+23 |   offLoad?(cb: () => void): void;
+24 |   onError(cb: (err: { readonly errCode?: number; readonly errMsg?: string }) => void): void;
+25 |   offError?(cb: (err: { readonly errCode?: number; readonly errMsg?: string }) => void): void;
+26 |   onClose(cb: (res?: { readonly isEnded?: boolean }) => void): void;
+27 |   offClose?(cb: (res?: { readonly isEnded?: boolean }) => void): void;
+28 | }
+29 | export interface WxAudioParamLike {
+30 |   setValueAtTime(value: number, startTime: number): void;
+31 |   linearRampToValueAtTime(value: number, endTime: number): void;
+32 |   exponentialRampToValueAtTime(value: number, endTime: number): void;
+33 | }
+34 | export interface WxAudioNodeLike {
+35 |   connect(dest: WxAudioNodeLike): void;
+36 | }
+37 | export interface WxOscillatorNodeLike extends WxAudioNodeLike {
+38 |   type: 'sine' | 'square' | 'sawtooth' | 'triangle';
+39 |   readonly frequency: WxAudioParamLike;
+40 |   start(when?: number): void;
+41 |   stop(when?: number): void;
+42 | }
+43 | export interface WxGainNodeLike extends WxAudioNodeLike {
+44 |   readonly gain: WxAudioParamLike;
+45 | }
+46 | export interface WxBiquadFilterNodeLike extends WxAudioNodeLike {
+47 |   type: 'lowpass' | 'highpass' | 'bandpass';
+48 |   readonly frequency: WxAudioParamLike;
+49 | }
+50 | export interface WxWebAudioContextLike {
+
+九格核心过载游戏软件 V1.0                                        第 60 页 / 共 60 页
+======================================================================================
+01 |   readonly currentTime: number;
+02 |   readonly state: string;
+03 |   readonly destination: WxAudioNodeLike;
+04 |   resume(): Promise<void>;
+05 |   suspend?(): Promise<void>;
+06 |   createOscillator(): WxOscillatorNodeLike;
+07 |   createGain(): WxGainNodeLike;
+08 |   createBiquadFilter(): WxBiquadFilterNodeLike;
+09 | }
+10 | export interface WxMenuButtonRect {
+11 |   readonly width: number;
+12 |   readonly height: number;
+13 |   readonly top: number;
+14 |   readonly right: number;
+15 |   readonly bottom: number;
+16 |   readonly left: number;
+17 | }
+18 | export interface WxGlobal {
+19 |   createCanvas(): WxCanvas;
+20 |   getWindowInfo?(): WxWindowInfo;
+21 |   getSystemInfoSync(): WxWindowInfo;
+22 |   getMenuButtonBoundingClientRect?(): WxMenuButtonRect;
+23 |   getAccountInfoSync?(): { readonly miniProgram?: { readonly envVersion?: 'develop' | 'trial' | 
+24 |   onTouchStart(cb: (e: WxTouchEvent) => void): void;
+25 |   offTouchStart?(cb: (e: WxTouchEvent) => void): void;
+26 |   onTouchMove(cb: (e: WxTouchEvent) => void): void;
+27 |   offTouchMove?(cb: (e: WxTouchEvent) => void): void;
+28 |   onTouchEnd(cb: (e: WxTouchEvent) => void): void;
+29 |   offTouchEnd?(cb: (e: WxTouchEvent) => void): void;
+30 |   onTouchCancel(cb: (e: WxTouchEvent) => void): void;
+31 |   offTouchCancel?(cb: (e: WxTouchEvent) => void): void;
+32 |   onWindowResize?(cb: (res: { readonly windowWidth: number; readonly windowHeight: number }) => 
+33 |   offWindowResize?(cb: (res: { readonly windowWidth: number; readonly windowHeight: number }) =>
+34 |   getStorageSync(key: string): string;
+35 |   setStorageSync(key: string, data: string): void;
+36 |   createWebAudioContext?(): WxWebAudioContextLike;
+37 |   createRewardedVideoAd?(opts: { readonly adUnitId: string; readonly multiton?: boolean }): WxRe
+38 |   showShareMenu?(opts: { readonly withShareTicket?: boolean; readonly menus?: readonly string[] 
+39 |   onShareAppMessage?(cb: () => { readonly title: string; readonly imageUrl?: string; readonly qu
+40 |   shareAppMessage?(opts: { readonly title: string; readonly imageUrl?: string; readonly query?: 
+41 |   onShow?(cb: () => void): void;
+42 |   onHide?(cb: () => void): void;
+43 | }
+44 | declare global {
+45 |   const wx: WxGlobal | undefined;
+46 |   function requestAnimationFrame(cb: (ts: number) => void): number;
+47 |   function cancelAnimationFrame(handle: number): void;
+48 |   function setInterval(cb: () => void, ms: number): number;
+49 |   function clearInterval(handle: number): void;
+50 | }

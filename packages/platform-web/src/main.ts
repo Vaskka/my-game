@@ -1,3 +1,4 @@
+import type { LocaleCode } from '@my-game/core';
 import { HexCoreApp, type HexCoreSnapshot } from '@my-game/engine';
 import { WebPlatformAdapter } from './webAdapter.js';
 
@@ -5,6 +6,8 @@ declare global {
   interface Window {
     __GAME_DEBUG__?: {
       readonly getSnapshot: () => HexCoreSnapshot;
+      readonly previewEndScreen: (victory: boolean) => void;
+      readonly setLocale: (locale: LocaleCode) => void;
     };
   }
 }
@@ -21,6 +24,8 @@ function bootstrap(): void {
 
   window.__GAME_DEBUG__ = {
     getSnapshot: () => app.getSnapshot(),
+    previewEndScreen: (victory: boolean) => app.debugPreviewEndScreen(victory),
+    setLocale: (locale: LocaleCode) => app.setLocale(locale),
   };
 }
 

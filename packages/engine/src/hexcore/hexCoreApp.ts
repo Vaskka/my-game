@@ -1,21 +1,27 @@
 import {
   applyGameAction,
   assertValidPlatformAdapter,
-  CAMPAIGN_WAVES,
   cellIndex,
+  COMPILE_ALLOW_ADS,
   computeBoardSynergies,
   createGameState,
   deserializeSaveSlot,
   ENEMY_CATALOG,
   findMergeTargetsOnBoard,
-  getAscensionDef,
+  getCampaignWaves,
   getCell,
   getExpandCellCost,
+  getLocalizedAscension,
+  getLocalizedEnemy,
+  getLocalizedModule,
+  getLocalizedProtocol,
   getModuleSellValue,
   getProtocolById,
   getRerollCost,
   isCellExpandable,
   isSupportUnlinked,
+  localizeLinkLabel,
+  localizeRuntimeText,
   MODULE_CATALOG,
   ORBIT_RADIUS,
   ORTHOGONAL_DIRS,
@@ -24,12 +30,16 @@ import {
   serializeSaveSlot,
   SHIELD_RADIUS,
   stepGame,
+  SUPPORTED_LOCALES,
+  t,
+  type BgmMode,
   type Canvas2DContextLike,
   type DropPreview,
   type GameState,
   type GridCell,
   type IPlatformHost,
   type KeyInputEvent,
+  type LocaleCode,
   type ModuleKind,
   type ModuleTier,
   type PointerInputEvent,
@@ -59,31 +69,40 @@ import {
 } from './layout.js';
 import {
   computeMetaModalLayout,
+  DEFAULT_USER_PREFS,
   getMetaModalTotalPages,
   renderMetaModal,
+  type MetaModalKind,
   type MetaModalState,
+  type UserPrefs,
 } from './metaModals.js';
 import {
+  drawAmbientCircuitBg,
   drawCircuitTrace,
   drawCoreGlyph,
+  drawDangerVignette,
   drawEnemyGlyph,
+  drawGearIcon,
   drawGuideArrow,
   drawLightningBolt,
   drawModuleGlyph,
+  drawRestartIcon,
+  drawTitleLiveDemo,
 } from './shapes.js';
 
 const LEGACY_STORAGE_KEY = 'hex_core_overclock_progress_v1';
+const PREFS_STORAGE_KEY = 'hex_core_prefs_v1';
 function getSlotStorageKey(slotId: SaveSlotId): string {
   return `hex_core_save_v2_${slotId}`;
 }
 
 const COLORS = {
-  bg: '#080D1A',
-  panel: '#0F172A',
-  surface: '#162238',
-  border: '#2A3B5C',
+  bg: '#0C142B',
+  panel: '#131F3D',
+  surface: '#1C2C52',
+  border: '#354D7D',
   textPrimary: '#F8FAFC',
-  textMuted: '#94A3B8',
+  textMuted: '#A5B4D4',
   cyan: '#38BDF8',
   emerald: '#34D399',
   amber: '#F59E0B',
@@ -111,6 +130,7 @@ interface DragState {
 export interface HexCoreSnapshot {
   readonly edition: string;
   readonly isAdEnabled: boolean;
+  readonly locale: LocaleCode;
   readonly phase: GameState['phase'];
   readonly wave: number;
   readonly credits: number;
@@ -130,6 +150,11 @@ export interface HexCoreSnapshot {
     readonly titleCodex: Rect;
     readonly titleAch: Rect;
     readonly titleDaily: Rect;
+    readonly titleSettings: Rect;
+    readonly settingsBtn: Rect;
+    readonly restartBtn: Rect;
+    readonly restartConfirmCancel: Rect;
+    readonly restartConfirmOk: Rect;
     readonly startWave: Rect;
     readonly reroll: Rect;
     readonly expandContract: Rect;
@@ -143,6 +168,7 @@ export interface HexCoreSnapshot {
   readonly activeSlot: SaveSlotId;
   readonly difficulty: number;
   readonly metaModal: MetaModalState['kind'];
+  readonly restartConfirmOpen: boolean;
   readonly matrixRect: Rect;
   readonly cellSize: number;
 }
@@ -158,11 +184,17 @@ export class HexCoreApp {
   private drag: DragState | null = null;
   private pointerX = -100;
   private pointerY = -100;
-  private muted = false;
+  private pointerDown = false;
+  private prefs: UserPrefs = DEFAULT_USER_PREFS;
   private showMobileProtocols = false;
   private activeSlot: SaveSlotId = 'slot-1';
   private savedActiveRun: GameState | null = null;
   private metaModal: MetaModalState = { kind: 'none', codexTab: 'modules', page: 0 };
+  private showRestartConfirm = false;
+  private modalAnimMs = 260;
+  private draftAnimMs = 300;
+  private endModalAnimMs = 550;
+  private lastPhase: GameState['phase'] = 'title';
   private lastSavedSignature = '';
 
   constructor(host: IPlatformHost, opts?: { readonly seed?: number; readonly startInTitle?: boolean }) {
@@ -194,15 +226,134 @@ export class HexCoreApp {
     );
 
     void this.loadProgress();
+    void this.loadPrefs();
+    this.syncBgmMode();
     this.render();
     this.loop.start();
   }
 
   public destroy(): void {
+    this.host.setBgmMode?.('off');
     this.loop.stop();
     while (this.unsubscribers.length > 0) {
       this.unsubscribers.pop()?.();
     }
+  }
+
+  public setLocale(locale: LocaleCode): void {
+    if (!SUPPORTED_LOCALES.includes(locale)) return;
+    this.updatePrefs({ locale });
+    this.render();
+  }
+
+  public getLocale(): LocaleCode {
+    return this.prefs.locale;
+  }
+
+  public debugPreviewEndScreen(victory: boolean): void {
+    const sampleGrid = this.state.grid.map((c) => {
+      if (c.col === 2 && c.row === 1 && c.module) {
+        return { ...c, module: { ...c.module, tier: 4 as ModuleTier, totalDamageDealt: 18420 } };
+      }
+      if (c.col === 1 && c.row === 1) {
+        return {
+          ...c,
+          unlocked: true,
+          module: {
+            id: 901,
+            kind: 'prism' as ModuleKind,
+            tier: 3 as ModuleTier,
+            col: 1,
+            row: 1,
+            cooldownMs: 0,
+            aimAngle: 0,
+            chargeCount: 0,
+            bonusDamagePct: 0,
+            lastFiredMs: 0,
+            mergeFlashMs: 0,
+            totalDamageDealt: 0,
+          },
+        };
+      }
+      if (c.col === 3 && c.row === 1) {
+        return {
+          ...c,
+          unlocked: true,
+          module: {
+            id: 902,
+            kind: 'pulse' as ModuleKind,
+            tier: 3 as ModuleTier,
+            col: 3,
+            row: 1,
+            cooldownMs: 0,
+            aimAngle: 0,
+            chargeCount: 0,
+            bonusDamagePct: 0,
+            lastFiredMs: 0,
+            mergeFlashMs: 0,
+            totalDamageDealt: 11260,
+          },
+        };
+      }
+      if (c.col === 2 && c.row === 3) {
+        return {
+          ...c,
+          unlocked: true,
+          module: {
+            id: 903,
+            kind: 'siphon' as ModuleKind,
+            tier: 2 as ModuleTier,
+            col: 2,
+            row: 3,
+            cooldownMs: 0,
+            aimAngle: 0,
+            chargeCount: 0,
+            bonusDamagePct: 0,
+            lastFiredMs: 0,
+            mergeFlashMs: 0,
+            totalDamageDealt: 7850,
+          },
+        };
+      }
+      if (c.col === 1 && c.row === 2) {
+        return {
+          ...c,
+          unlocked: true,
+          module: {
+            id: 904,
+            kind: 'arc' as ModuleKind,
+            tier: 2 as ModuleTier,
+            col: 1,
+            row: 2,
+            cooldownMs: 0,
+            aimAngle: 0,
+            chargeCount: 0,
+            bonusDamagePct: 0,
+            lastFiredMs: 0,
+            mergeFlashMs: 0,
+            totalDamageDealt: 4920,
+          },
+        };
+      }
+      return c;
+    });
+    const campaignMax = getCampaignWaves(this.state.edition);
+    this.metaModal = { ...this.metaModal, kind: 'none' };
+    this.state = {
+      ...this.state,
+      phase: victory ? 'victory' : 'gameover',
+      wave: victory ? campaignMax : Math.min(8, campaignMax),
+      score: victory ? 28640 : 11420,
+      totalKills: victory ? 312 : 148,
+      totalDamage: 42450,
+      chipsEarned: victory ? 145 : 64,
+      maxMergeTierReached: 4,
+      breakerUsed: !victory,
+      grid: sampleGrid,
+    };
+    this.endModalAnimMs = 550;
+    this.syncBgmMode();
+    this.render();
   }
 
   public getSnapshot(): HexCoreSnapshot {
@@ -213,6 +364,7 @@ export class HexCoreApp {
     return {
       edition: this.host.edition,
       isAdEnabled: this.host.isAdEnabled,
+      locale: this.prefs.locale,
       phase: this.state.phase,
       wave: this.state.wave,
       credits: this.state.credits,
@@ -231,7 +383,12 @@ export class HexCoreApp {
         titleTech: this.layout.titleTechBtn,
         titleCodex: this.layout.titleCodexBtn,
         titleAch: this.layout.titleAchBtn,
-        titleDaily: this.layout.titleDailyBtn,
+        titleDaily: this.getActiveTitleDailyRect(),
+        titleSettings: this.layout.titleSettingsBtn,
+        settingsBtn: this.layout.muteBtn,
+        restartBtn: this.layout.restartBtn,
+        restartConfirmCancel: this.layout.restartConfirmCancelBtn,
+        restartConfirmOk: this.layout.restartConfirmOkBtn,
         startWave: this.layout.startWaveBtn,
         reroll: this.layout.rerollBtn,
         expandContract: this.layout.expandContractBtn,
@@ -245,8 +402,21 @@ export class HexCoreApp {
       activeSlot: this.activeSlot,
       difficulty: this.state.difficulty,
       metaModal: this.metaModal.kind,
+      restartConfirmOpen: this.showRestartConfirm,
       matrixRect: this.layout.matrixRect,
       cellSize: this.layout.cellSize,
+    };
+  }
+
+  private getActiveTitleDailyRect(): Rect {
+    if (this.savedActiveRun !== null) {
+      return this.layout.titleDailyBtn;
+    }
+    return {
+      x: this.layout.titleContinueBtn.x,
+      y: this.layout.titleDailyBtn.y,
+      width: this.layout.titleStartBtn.width,
+      height: this.layout.titleDailyBtn.height,
     };
   }
 
@@ -294,11 +464,68 @@ export class HexCoreApp {
     void this.host.storageSet(getSlotStorageKey(this.activeSlot), encoded);
   }
 
+  private async loadPrefs(): Promise<void> {
+    const raw = await this.host.storageGet(PREFS_STORAGE_KEY);
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw) as Partial<UserPrefs>;
+        const rawLocale = parsed.locale;
+        const locale: LocaleCode =
+          rawLocale && SUPPORTED_LOCALES.includes(rawLocale) ? rawLocale : DEFAULT_USER_PREFS.locale;
+        this.prefs = {
+          muted: Boolean(parsed.muted ?? DEFAULT_USER_PREFS.muted),
+          sfxVolume: clamp(Number(parsed.sfxVolume ?? DEFAULT_USER_PREFS.sfxVolume), 0, 1),
+          bgmVolume: clamp(Number(parsed.bgmVolume ?? DEFAULT_USER_PREFS.bgmVolume), 0, 1),
+          shakeScale: clamp(Number(parsed.shakeScale ?? DEFAULT_USER_PREFS.shakeScale), 0, 1),
+          locale,
+        };
+      } catch {
+        this.prefs = DEFAULT_USER_PREFS;
+      }
+    }
+    this.host.setAudioSettings?.({
+      muted: this.prefs.muted,
+      sfxVolume: this.prefs.sfxVolume,
+      bgmVolume: this.prefs.bgmVolume,
+    });
+  }
+
+  private updatePrefs(patch: Partial<UserPrefs>): void {
+    this.prefs = { ...this.prefs, ...patch };
+    this.host.setAudioSettings?.({
+      muted: this.prefs.muted,
+      sfxVolume: this.prefs.sfxVolume,
+      bgmVolume: this.prefs.bgmVolume,
+    });
+    void this.host.storageSet(PREFS_STORAGE_KEY, JSON.stringify(this.prefs));
+  }
+
+  private openMetaModal(kind: MetaModalKind): void {
+    this.metaModal = { kind, codexTab: 'modules', page: 0 };
+    this.modalAnimMs = 0;
+  }
+
+  private syncBgmMode(): void {
+    let mode: BgmMode = 'off';
+    if (this.state.phase === 'title') {
+      mode = 'title';
+    } else if (this.state.phase === 'prep' || this.state.phase === 'draft') {
+      mode = 'prep';
+    } else if (this.state.phase === 'combat') {
+      const hasBoss = this.state.enemies.some((e) => e.isBoss) || this.state.wave % 4 === 0;
+      mode = hasBoss ? 'boss' : 'combat';
+    } else {
+      mode = 'title';
+    }
+    this.host.setBgmMode?.(mode);
+  }
+
   private dispatch(action: Parameters<typeof applyGameAction>[1]): void {
     this.state = applyGameAction(this.state, action);
     this.drainAudio();
     this.drainAchievements();
     this.maybePersistProgress();
+    this.syncBgmMode();
   }
 
   private drainAchievements(): void {
@@ -311,7 +538,7 @@ export class HexCoreApp {
 
   private drainAudio(): void {
     if (this.state.audioQueue.length === 0) return;
-    if (!this.muted) {
+    if (!this.prefs.muted && this.prefs.sfxVolume > 0.01) {
       // Limit simultaneous cues per frame so intense combat sounds clean
       const batch = this.state.audioQueue.slice(0, 3);
       for (const cue of batch) {
@@ -325,7 +552,29 @@ export class HexCoreApp {
   }
 
   private update(dtMs: number): void {
+    // Advance modal / overlay entrance animations smoothly even when paused
+    if (this.metaModal.kind !== 'none' && this.modalAnimMs < 260) {
+      this.modalAnimMs = Math.min(260, this.modalAnimMs + dtMs);
+    }
+    if (this.state.phase === 'draft' && this.draftAnimMs < 320) {
+      this.draftAnimMs = Math.min(320, this.draftAnimMs + dtMs);
+    }
+    if ((this.state.phase === 'victory' || this.state.phase === 'gameover') && this.endModalAnimMs < 580) {
+      this.endModalAnimMs = Math.min(580, this.endModalAnimMs + dtMs);
+    }
+
+    // Pause combat cleanly while Settings modal OR Restart Confirmation modal is open!
+    if (this.showRestartConfirm || (this.metaModal.kind === 'settings' && this.state.phase === 'combat')) {
+      return;
+    }
+
     this.state = stepGame(this.state, dtMs);
+    if (this.state.phase !== this.lastPhase) {
+      this.lastPhase = this.state.phase;
+      if (this.state.phase === 'draft') this.draftAnimMs = 0;
+      if (this.state.phase === 'victory' || this.state.phase === 'gameover') this.endModalAnimMs = 0;
+      this.syncBgmMode();
+    }
     this.drainAudio();
     this.drainAchievements();
     this.maybePersistProgress();
@@ -335,6 +584,10 @@ export class HexCoreApp {
     if (event.type !== 'down') return;
 
     if (event.code === 'Escape') {
+      if (this.showRestartConfirm) {
+        this.showRestartConfirm = false;
+        return;
+      }
       if (this.metaModal.kind !== 'none') {
         this.metaModal = { ...this.metaModal, kind: 'none' };
         return;
@@ -345,12 +598,12 @@ export class HexCoreApp {
       return;
     }
 
-    if (this.metaModal.kind !== 'none') {
+    if (this.showRestartConfirm || this.metaModal.kind !== 'none') {
       return;
     }
 
     if (event.code === 'KeyM') {
-      this.muted = !this.muted;
+      this.updatePrefs({ muted: !this.prefs.muted });
       return;
     }
 
@@ -404,7 +657,7 @@ export class HexCoreApp {
   }
 
   private triggerExpandAction(): void {
-    if (this.state.isAdEnabled) {
+    if (COMPILE_ALLOW_ADS && this.state.isAdEnabled && this.host.showRewardedAd) {
       void this.host.showRewardedAd('expand_grid').then((res) => {
         if (res.completed) {
           this.dispatch({ type: 'WECHAT_AD_EXPAND' });
@@ -416,7 +669,7 @@ export class HexCoreApp {
   }
 
   private triggerTakeAllProtocols(): void {
-    if (this.state.isAdEnabled) {
+    if (COMPILE_ALLOW_ADS && this.state.isAdEnabled && this.host.showRewardedAd) {
       void this.host.showRewardedAd('take_all_protocols').then((res) => {
         if (res.completed) {
           this.dispatch({ type: 'WECHAT_AD_TAKE_ALL_PROTOCOLS' });
@@ -432,6 +685,7 @@ export class HexCoreApp {
     this.pointerY = event.y;
 
     if (event.type === 'cancel') {
+      this.pointerDown = false;
       this.drag = null;
       return;
     }
@@ -450,21 +704,79 @@ export class HexCoreApp {
     }
 
     if (event.type === 'down') {
+      this.pointerDown = true;
       this.handlePointerDown(event.x, event.y);
       return;
     }
 
     if (event.type === 'up') {
+      this.pointerDown = false;
       this.handlePointerUp(event.x, event.y);
     }
   }
 
   private handlePointerDown(x: number, y: number): void {
-    // 0. Meta Modal (Tech Tree / Codex / Achievements)
+    // -1. Restart Confirmation Modal (blocks all clicks underneath & pauses gameplay)
+    if (this.showRestartConfirm) {
+      if (pointInRect(x, y, this.layout.restartConfirmOkBtn)) {
+        this.showRestartConfirm = false;
+        this.selection = { type: 'none' };
+        this.drag = null;
+        this.showMobileProtocols = false;
+        this.dispatch({ type: 'START_RUN', difficulty: this.state.difficulty });
+        return;
+      }
+      if (
+        pointInRect(x, y, this.layout.restartConfirmCancelBtn) ||
+        !pointInRect(x, y, this.layout.restartConfirmPanel)
+      ) {
+        this.showRestartConfirm = false;
+        this.host.playAudio('click', { pitch: 1.05 });
+      }
+      return;
+    }
+
+    // 0. Meta Modal (Tech Tree / Codex / Achievements / Settings)
     if (this.metaModal.kind !== 'none') {
       const targets = computeMetaModalLayout(this.viewport, this.metaModal);
       if (pointInRect(x, y, targets.closeBtn) || !pointInRect(x, y, targets.panelRect)) {
         this.metaModal = { ...this.metaModal, kind: 'none' };
+        return;
+      }
+      if (this.metaModal.kind === 'settings') {
+        if (targets.settingsMuteBtn && pointInRect(x, y, targets.settingsMuteBtn)) {
+          this.updatePrefs({ muted: !this.prefs.muted });
+          if (!this.prefs.muted) this.host.playAudio('click', { pitch: 1.1 });
+          return;
+        }
+        for (const b of targets.settingsBgmBtns) {
+          if (pointInRect(x, y, b.rect)) {
+            this.updatePrefs({ bgmVolume: b.value, muted: b.value > 0 ? false : this.prefs.muted });
+            this.host.playAudio('click', { pitch: 0.95 + b.value * 0.3 });
+            return;
+          }
+        }
+        for (const b of targets.settingsSfxBtns) {
+          if (pointInRect(x, y, b.rect)) {
+            this.updatePrefs({ sfxVolume: b.value, muted: b.value > 0 ? false : this.prefs.muted });
+            if (b.value > 0) this.host.playAudio('merge', { pitch: 1.0, volume: 0.35 });
+            return;
+          }
+        }
+        for (const b of targets.settingsShakeBtns) {
+          if (pointInRect(x, y, b.rect)) {
+            this.updatePrefs({ shakeScale: b.value });
+            this.host.playAudio('click', { pitch: 1.05 });
+            return;
+          }
+        }
+        for (const b of targets.settingsLangBtns) {
+          if (pointInRect(x, y, b.rect)) {
+            this.updatePrefs({ locale: b.locale });
+            this.host.playAudio('click', { pitch: 1.15 });
+            return;
+          }
+        }
         return;
       }
       if (this.metaModal.kind === 'tech') {
@@ -498,23 +810,34 @@ export class HexCoreApp {
       return;
     }
 
-    // 1. Title screen (Slots, Ascension, Start, Continue, Daily, Tech/Codex/Achievements)
+    // 1. Title screen (Progressive Disclosure: only react to visible buttons!)
     if (this.state.phase === 'title') {
-      for (let i = 0; i < this.layout.titleSlotBtns.length; i += 1) {
-        const slotRect = this.layout.titleSlotBtns[i]!;
-        if (pointInRect(x, y, slotRect)) {
-          const nextSlot = SAVE_SLOTS[i]!;
-          if (nextSlot !== this.activeSlot) {
-            void this.loadProgress(nextSlot);
+      const isDemo = this.state.edition === 'steam_demo';
+      const isVeteran =
+        this.state.progress.runsCompleted > 0 ||
+        this.state.progress.bestWave >= 4 ||
+        this.state.progress.totalChips > 0 ||
+        this.savedActiveRun !== null;
+      const showSlots = isVeteran && !this.host.isAdEnabled;
+      const showAsc = !isDemo && this.state.progress.maxAscensionUnlocked > 0;
+
+      if (showSlots) {
+        for (let i = 0; i < this.layout.titleSlotBtns.length; i += 1) {
+          const slotRect = this.layout.titleSlotBtns[i]!;
+          if (pointInRect(x, y, slotRect)) {
+            const nextSlot = SAVE_SLOTS[i]!;
+            if (nextSlot !== this.activeSlot) {
+              void this.loadProgress(nextSlot);
+            }
+            return;
           }
-          return;
         }
       }
-      if (pointInRect(x, y, this.layout.titleAscPrevBtn)) {
+      if (showAsc && pointInRect(x, y, this.layout.titleAscPrevBtn)) {
         this.dispatch({ type: 'SET_DIFFICULTY', difficulty: Math.max(0, this.state.difficulty - 1) });
         return;
       }
-      if (pointInRect(x, y, this.layout.titleAscNextBtn)) {
+      if (showAsc && pointInRect(x, y, this.layout.titleAscNextBtn)) {
         this.dispatch({ type: 'SET_DIFFICULTY', difficulty: this.state.difficulty + 1 });
         return;
       }
@@ -529,7 +852,7 @@ export class HexCoreApp {
         };
         return;
       }
-      if (pointInRect(x, y, this.layout.titleDailyBtn)) {
+      if (isVeteran && pointInRect(x, y, this.getActiveTitleDailyRect())) {
         this.dispatch({
           type: 'START_RUN',
           difficulty: 0,
@@ -539,15 +862,19 @@ export class HexCoreApp {
         return;
       }
       if (pointInRect(x, y, this.layout.titleTechBtn)) {
-        this.metaModal = { kind: 'tech', codexTab: 'modules', page: 0 };
+        this.openMetaModal('tech');
         return;
       }
       if (pointInRect(x, y, this.layout.titleCodexBtn)) {
-        this.metaModal = { kind: 'codex', codexTab: 'modules', page: 0 };
+        this.openMetaModal('codex');
         return;
       }
       if (pointInRect(x, y, this.layout.titleAchBtn)) {
-        this.metaModal = { kind: 'achievements', codexTab: 'modules', page: 0 };
+        this.openMetaModal('achievements');
+        return;
+      }
+      if (pointInRect(x, y, this.layout.titleSettingsBtn)) {
+        this.openMetaModal('settings');
       }
       return;
     }
@@ -558,13 +885,12 @@ export class HexCoreApp {
       return;
     }
     if (pointInRect(x, y, this.layout.muteBtn)) {
-      this.muted = !this.muted;
+      this.openMetaModal('settings');
       return;
     }
     if (pointInRect(x, y, this.layout.restartBtn)) {
-      this.selection = { type: 'none' };
-      this.drag = null;
-      this.dispatch({ type: 'START_RUN' });
+      this.showRestartConfirm = true;
+      this.host.playAudio('click', { pitch: 0.9 });
       return;
     }
 
@@ -587,7 +913,12 @@ export class HexCoreApp {
     // 4. Victory / GameOver modal
     if (this.state.phase === 'victory') {
       if (pointInRect(x, y, this.layout.modalPrimaryBtn)) {
-        this.dispatch({ type: 'CONTINUE_ENDLESS' });
+        if (this.state.edition === 'steam_demo') {
+          this.host.playAudio('merge', { pitch: 1.2 });
+          this.host.openWishlistPage?.();
+        } else {
+          this.dispatch({ type: 'CONTINUE_ENDLESS' });
+        }
         return;
       }
       if (pointInRect(x, y, this.layout.modalSecondaryBtn)) {
@@ -597,8 +928,10 @@ export class HexCoreApp {
     }
     if (this.state.phase === 'gameover') {
       if (
+        COMPILE_ALLOW_ADS &&
         this.state.isAdEnabled &&
         !this.state.wechatReviveUsed &&
+        this.host.showRewardedAd &&
         pointInRect(x, y, this.layout.modalPrimaryBtn)
       ) {
         void this.host.showRewardedAd('revive_core').then((res) => {
@@ -653,14 +986,15 @@ export class HexCoreApp {
         return;
       }
 
-      // Check shop lock buttons first, then shop cards
+      // Check shop lock buttons first (hidden during onboarding), then shop cards
+      const isGuiding = this.state.onboardingStep < 3;
       for (let i = 0; i < this.layout.shopCards.length; i += 1) {
         const offer = this.state.shop[i];
         const lockRect = this.layout.shopLockBtns[i]!;
         const cardRect = this.layout.shopCards[i]!;
         if (!offer || offer.purchased) continue;
 
-        if (pointInRect(x, y, lockRect)) {
+        if (!isGuiding && pointInRect(x, y, lockRect)) {
           this.dispatch({ type: 'TOGGLE_LOCK_OFFER', offerId: offer.offerId });
           return;
         }
@@ -899,6 +1233,12 @@ export class HexCoreApp {
           this.state.progress,
           this.pointerX,
           this.pointerY,
+          {
+            prefs: this.prefs,
+            animProgress: clamp(this.modalAnimMs / 240, 0, 1),
+            edition: this.host.edition,
+            pointerDown: this.pointerDown,
+          },
         );
       }
       return;
@@ -936,295 +1276,458 @@ export class HexCoreApp {
         this.state.progress,
         this.pointerX,
         this.pointerY,
+        {
+          prefs: this.prefs,
+          animProgress: clamp(this.modalAnimMs / 240, 0, 1),
+          edition: this.host.edition,
+          pointerDown: this.pointerDown,
+        },
       );
+    }
+
+    if (this.showRestartConfirm) {
+      this.renderRestartConfirmModal(ctx);
     }
   }
 
   private renderTitleScreen(ctx: Canvas2DContextLike): void {
     const { width, height } = this.viewport;
+    const loc = this.prefs.locale;
+    const isDemo = this.state.edition === 'steam_demo';
+    const p = this.state.progress;
+    const isVeteran =
+      p.runsCompleted > 0 || p.bestWave >= 4 || p.totalChips > 0 || this.savedActiveRun !== null;
+    const showSlots = isVeteran && !this.host.isAdEnabled;
+    const showAsc = !isDemo && p.maxAscensionUnlocked > 0;
+    const isCompactH = height < 690;
     const cx = width / 2;
-    const cy = Math.round(height * 0.27);
+    const cy = Math.round(height * (isCompactH ? 0.22 : 0.245));
+    const ctaPulse = 0.5 + 0.5 * Math.sin(this.state.elapsedMs * 0.005);
 
     ctx.save();
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.1)';
-    ctx.lineWidth = 1.2;
-    for (let i = 1; i <= 4; i += 1) {
-      ctx.beginPath();
-      ctx.arc(cx, cy, Math.min(width, height) * (0.075 * i), 0, Math.PI * 2);
-      ctx.stroke();
+    drawAmbientCircuitBg(ctx, width, height, this.state.elapsedMs);
+
+    // Save slots: only revealed to returning non-WeChat players so newcomers aren't overwhelmed
+    if (showSlots) {
+      for (let i = 0; i < this.layout.titleSlotBtns.length; i += 1) {
+        const slotId = SAVE_SLOTS[i]!;
+        const rect = this.layout.titleSlotBtns[i]!;
+        const active = slotId === this.activeSlot;
+        fillRoundedRect(ctx, rect, 10, active ? COLORS.cyan : 'rgba(28, 44, 82, 0.72)');
+        strokeRoundedRect(ctx, rect, 10, active ? COLORS.cyan : COLORS.border, 1.2);
+        ctx.fillStyle = active ? '#061526' : COLORS.textMuted;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        drawFittedText(
+          ctx,
+          t(loc, 'slotLabel', { n: i + 1 }),
+          rect.x + rect.width / 2,
+          rect.y + rect.height / 2,
+          rect.width - 10,
+          11,
+          '700',
+          9,
+        );
+      }
     }
 
-    // 3 Save Slot selector pills at top
-    for (let i = 0; i < this.layout.titleSlotBtns.length; i += 1) {
-      const slotId = SAVE_SLOTS[i]!;
-      const rect = this.layout.titleSlotBtns[i]!;
-      const active = slotId === this.activeSlot;
-      fillRoundedRect(ctx, rect, 8, active ? COLORS.cyan : COLORS.surface);
-      strokeRoundedRect(ctx, rect, 8, active ? COLORS.cyan : COLORS.border, 1.3);
-      ctx.fillStyle = active ? '#080D1A' : COLORS.textMuted;
+    // Live 60fps mini-battle showcase: instant 0.5-second visual comprehension with ZERO words!
+    const demoScale = isCompactH ? 0.72 : width < 520 ? 0.86 : 1.0;
+    drawTitleLiveDemo(ctx, cx, cy - (isCompactH ? 24 : 32), demoScale, this.state.elapsedMs, t(loc, 'coreLabel'));
+
+    // Glowing crisp Title
+    const titleY = cy + (isCompactH ? 62 : 76);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
+    drawFittedText(ctx, t(loc, 'gameTitle'), cx, titleY + 2, width - 48, width < 520 ? 32 : 42, '700', 22);
+    ctx.fillStyle = COLORS.textPrimary;
+    drawFittedText(ctx, t(loc, 'gameTitle'), cx, titleY, width - 48, width < 520 ? 32 : 42, '700', 22);
+
+    // Punchy, friendly 1-line tagline (zero technical jargon!)
+    ctx.fillStyle = isDemo ? COLORS.amber : '#7DD3FC';
+    drawFittedText(
+      ctx,
+      isDemo ? t(loc, 'gameSubtitleDemo') : t(loc, 'gameSubtitleFull'),
+      cx,
+      titleY + (isCompactH ? 30 : 36),
+      width - 40,
+      13,
+      '600',
+      10,
+    );
+
+    // Ascension difficulty selector: ONLY shown once player unlocks A1+
+    if (showAsc) {
+      const ascLoc = getLocalizedAscension(this.state.difficulty, loc);
+      const prevBtn = this.layout.titleAscPrevBtn;
+      const nextBtn = this.layout.titleAscNextBtn;
+      const ascBox: Rect = {
+        x: prevBtn.x + prevBtn.width + 6,
+        y: prevBtn.y,
+        width: nextBtn.x - (prevBtn.x + prevBtn.width + 12),
+        height: prevBtn.height,
+      };
+      const drawAscArrow = (r: Rect, label: string, enabled: boolean): void => {
+        fillRoundedRect(ctx, r, 10, enabled ? COLORS.surface : 'rgba(15, 23, 42, 0.5)');
+        strokeRoundedRect(ctx, r, 10, enabled ? COLORS.amber : COLORS.border, 1.2);
+        ctx.fillStyle = enabled ? COLORS.textPrimary : '#475569';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        drawFittedText(ctx, label, r.x + r.width / 2, r.y + r.height / 2, 24, 13, '700', 10);
+      };
+      drawAscArrow(prevBtn, '◀', this.state.difficulty > 0);
+      drawAscArrow(nextBtn, '▶', this.state.difficulty < p.maxAscensionUnlocked);
+
+      fillRoundedRect(ctx, ascBox, 10, COLORS.panel);
+      strokeRoundedRect(ctx, ascBox, 10, this.state.difficulty > 0 ? COLORS.amber : COLORS.border, 1.2);
+      ctx.fillStyle = this.state.difficulty > 0 ? COLORS.amber : COLORS.textPrimary;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       drawFittedText(
         ctx,
-        `存档槽 ${i + 1}`,
-        rect.x + rect.width / 2,
-        rect.y + rect.height / 2,
-        rect.width - 10,
-        11,
+        t(loc, 'ascUnlocked', { name: ascLoc.name, max: p.maxAscensionUnlocked }),
+        ascBox.x + ascBox.width / 2,
+        ascBox.y + ascBox.height / 2,
+        ascBox.width - 12,
+        12,
         '700',
         9,
       );
     }
 
-    // Animated miniature preview circuit icon with instant plain labels (trace behind Core!)
-    drawCircuitTrace(ctx, cx - 78, cy - 22, cx + 78, cy - 22, COLORS.amber, this.state.elapsedMs, true);
-    drawCoreGlyph(ctx, cx, cy - 22, 30, 1, '100', this.state.elapsedMs, true);
-    drawModuleGlyph(ctx, 'prism', 2, cx - 78, cy - 22, 20, { elapsedMs: this.state.elapsedMs, showPips: false });
-    drawModuleGlyph(ctx, 'laser', 3, cx + 78, cy - 22, 20, {
-      elapsedMs: this.state.elapsedMs,
-      aimAngle: 0,
-      showPips: false,
-    });
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = COLORS.amber;
-    drawFittedText(ctx, '棱镜 [辅助]', cx - 78, cy + 10, 68, 10, '700', 8);
-    ctx.fillStyle = COLORS.cyan;
-    drawFittedText(ctx, '激光 [武器]', cx + 78, cy + 10, 68, 10, '700', 8);
-
-    ctx.fillStyle = COLORS.textPrimary;
-    drawFittedText(ctx, '九格核心：过载', cx, cy + 46, width - 48, width < 520 ? 28 : 38, '700', 20);
-
-    ctx.fillStyle = COLORS.cyan;
-    drawFittedText(
-      ctx,
-      'HEX-CORE: OVERCLOCK  •  12模块 × 36协议 × 16敌军 × 5阶过载',
-      cx,
-      cy + 78,
-      width - 40,
-      12,
-      '600',
-      9,
-    );
-
-    // Ascension difficulty selector bar
-    const asc = getAscensionDef(this.state.difficulty);
-    const prevBtn = this.layout.titleAscPrevBtn;
-    const nextBtn = this.layout.titleAscNextBtn;
-    const ascBox: Rect = {
-      x: prevBtn.x + prevBtn.width + 6,
-      y: prevBtn.y,
-      width: nextBtn.x - (prevBtn.x + prevBtn.width + 12),
-      height: prevBtn.height,
-    };
-    const drawAscArrow = (r: Rect, label: string, enabled: boolean): void => {
-      fillRoundedRect(ctx, r, 8, enabled ? COLORS.surface : '#0B1120');
-      strokeRoundedRect(ctx, r, 8, enabled ? COLORS.amber : COLORS.border, 1.2);
-      ctx.fillStyle = enabled ? COLORS.textPrimary : '#475569';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      drawFittedText(ctx, label, r.x + r.width / 2, r.y + r.height / 2, 24, 13, '700', 10);
-    };
-    drawAscArrow(prevBtn, '◀', this.state.difficulty > 0);
-    drawAscArrow(nextBtn, '▶', this.state.difficulty < this.state.progress.maxAscensionUnlocked);
-
-    fillRoundedRect(ctx, ascBox, 8, COLORS.panel);
-    strokeRoundedRect(ctx, ascBox, 8, this.state.difficulty > 0 ? COLORS.amber : COLORS.border, 1.2);
-    ctx.fillStyle = this.state.difficulty > 0 ? COLORS.amber : COLORS.textPrimary;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    drawFittedText(
-      ctx,
-      `${asc.name} (已解锁 A0~A${this.state.progress.maxAscensionUnlocked})`,
-      ascBox.x + ascBox.width / 2,
-      ascBox.y + ascBox.height / 2,
-      ascBox.width - 12,
-      12,
-      '700',
-      9,
-    );
-
-    // Primary Start Run button
+    // HERO Primary Start Run Button (Vibrant Arcade Gradient CTA!)
+    const startHover = pointInRect(this.pointerX, this.pointerY, this.layout.titleStartBtn);
     drawCanvasButton(
       ctx,
       {
         id: 'title-start',
-        label: '启动核心矩阵 [SPACE]',
+        label: t(loc, 'btnStartRun'),
         rect: this.layout.titleStartBtn,
         accent: COLORS.cyan,
+        glow: true,
+        variant: 'primary',
       },
-      { hovered: pointInRect(this.pointerX, this.pointerY, this.layout.titleStartBtn), pressed: false },
+      { hovered: startHover, pressed: startHover && this.pointerDown, pulse: ctaPulse },
     );
 
-    // Secondary row: Continue Saved Run + Daily Seed Challenge
-    const hasContinue = this.savedActiveRun !== null;
-    drawCanvasButton(
-      ctx,
-      {
-        id: 'title-continue',
-        label: hasContinue ? `继续第 ${this.savedActiveRun!.wave} 波` : '暂无中断进度',
-        rect: this.layout.titleContinueBtn,
-        accent: hasContinue ? COLORS.emerald : COLORS.border,
-      },
-      {
-        hovered: hasContinue && pointInRect(this.pointerX, this.pointerY, this.layout.titleContinueBtn),
-        pressed: false,
-      },
-    );
+    // Secondary row: ONLY show Continue if there IS a saved run, and Daily once player is a veteran!
+    if (this.savedActiveRun !== null) {
+      const contHover = pointInRect(this.pointerX, this.pointerY, this.layout.titleContinueBtn);
+      drawCanvasButton(
+        ctx,
+        {
+          id: 'title-continue',
+          label: t(loc, 'btnContinueWave', { w: this.savedActiveRun.wave }),
+          rect: this.layout.titleContinueBtn,
+          accent: COLORS.emerald,
+          variant: 'secondary',
+        },
+        { hovered: contHover, pressed: contHover && this.pointerDown },
+      );
+    }
 
-    drawCanvasButton(
-      ctx,
-      {
-        id: 'title-daily',
-        label: '每日同种子挑战',
-        rect: this.layout.titleDailyBtn,
-        accent: COLORS.amber,
-      },
-      { hovered: pointInRect(this.pointerX, this.pointerY, this.layout.titleDailyBtn), pressed: false },
-    );
+    if (isVeteran) {
+      const dailyRect = this.getActiveTitleDailyRect();
+      const dailyHover = pointInRect(this.pointerX, this.pointerY, dailyRect);
+      drawCanvasButton(
+        ctx,
+        {
+          id: 'title-daily',
+          label: t(loc, 'btnDailyChallenge'),
+          rect: dailyRect,
+          accent: COLORS.amber,
+          variant: 'secondary',
+        },
+        { hovered: dailyHover, pressed: dailyHover && this.pointerDown },
+      );
+    }
 
-    // Meta Hub row: Tech Tree | Codex | Achievements
-    const p = this.state.progress;
+    // Quiet, clean Meta Hub row: Tech | Codex | Achievements (no noisy 0/16 zeroes for newcomers!)
     const totalTech = Object.values(p.techLevels).reduce((a, b) => a + b, 0);
+    const techLabel =
+      totalTech > 0 || p.totalChips > 0
+        ? t(loc, 'btnTech', { cur: totalTech })
+        : t(loc, 'btnTech').replace(/\s*\([^)]*\)/, '');
+    const codexLabel =
+      p.codex.modulesSeen.length > 1
+        ? t(loc, 'btnCodex', { cur: p.codex.modulesSeen.length })
+        : t(loc, 'btnCodex').replace(/\s*\([^)]*\)/, '');
+    const achLabel =
+      p.achievements.length > 0
+        ? t(loc, 'btnAch', { cur: p.achievements.length })
+        : t(loc, 'btnAch').replace(/\s*\([^)]*\)/, '');
+
+    const techHover = pointInRect(this.pointerX, this.pointerY, this.layout.titleTechBtn);
     drawCanvasButton(
       ctx,
       {
         id: 'title-tech',
-        label: `科技树 (${totalTech}/16)`,
+        label: techLabel,
         rect: this.layout.titleTechBtn,
         accent: COLORS.violet,
+        variant: 'subtle',
       },
-      { hovered: pointInRect(this.pointerX, this.pointerY, this.layout.titleTechBtn), pressed: false },
+      { hovered: techHover, pressed: techHover && this.pointerDown },
     );
+    const codexHover = pointInRect(this.pointerX, this.pointerY, this.layout.titleCodexBtn);
     drawCanvasButton(
       ctx,
       {
         id: 'title-codex',
-        label: `图鉴 (${p.codex.modulesSeen.length}/12)`,
+        label: codexLabel,
         rect: this.layout.titleCodexBtn,
         accent: COLORS.cyan,
+        variant: 'subtle',
       },
-      { hovered: pointInRect(this.pointerX, this.pointerY, this.layout.titleCodexBtn), pressed: false },
+      { hovered: codexHover, pressed: codexHover && this.pointerDown },
     );
+    const achHover = pointInRect(this.pointerX, this.pointerY, this.layout.titleAchBtn);
     drawCanvasButton(
       ctx,
       {
         id: 'title-ach',
-        label: `成就 (${p.achievements.length}/20)`,
+        label: achLabel,
         rect: this.layout.titleAchBtn,
         accent: COLORS.gold,
+        variant: 'subtle',
       },
-      { hovered: pointInRect(this.pointerX, this.pointerY, this.layout.titleAchBtn), pressed: false },
+      { hovered: achHover, pressed: achHover && this.pointerDown },
     );
 
-    const recordText = `芯片 ⚡${p.totalChips} • 最高第 ${p.bestWave} 波 • 最高分 ${p.bestScore} • 通关 ${p.runsCompleted} 次`;
-    ctx.fillStyle = COLORS.textMuted;
-    ctx.textAlign = 'center';
+    // Record summary: ONLY show once the player actually has chips or wave progress (never show all 0s!)
+    if (p.bestWave > 0 || p.totalChips > 0) {
+      const recordText = t(loc, 'titleRecord', {
+        chips: p.totalChips,
+        wave: p.bestWave,
+        score: p.bestScore,
+        runs: p.runsCompleted,
+      });
+      ctx.fillStyle = COLORS.textMuted;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      drawFittedText(
+        ctx,
+        recordText,
+        cx,
+        this.layout.titleTechBtn.y + this.layout.titleTechBtn.height + (isCompactH ? 13 : 17),
+        width - 32,
+        11,
+        '600',
+        9,
+      );
+    }
+
+    // Quiet Audio & Language Settings Pill (pure vector Gear icon + centered label)
+    const setBtn = this.layout.titleSettingsBtn;
+    const setHover = pointInRect(this.pointerX, this.pointerY, setBtn);
+    const setLabel = this.prefs.muted ? t(loc, 'btnSettingsMuted') : t(loc, 'btnSettings');
+    const setFg = this.prefs.muted ? COLORS.coral : COLORS.textPrimary;
+    fillRoundedRect(ctx, setBtn, 11, setHover ? 'rgba(38, 56, 94, 0.92)' : 'rgba(24, 37, 66, 0.72)');
+    strokeRoundedRect(ctx, setBtn, 11, setHover ? COLORS.violet : 'rgba(99, 127, 179, 0.35)', 1.2);
+    ctx.font = '600 12px ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif';
+    const iconR = 7.5;
+    const iconGap = 7;
+    const labelW = Math.min(setBtn.width - 36, ctx.measureText(setLabel).width);
+    const groupW = iconR * 2 + iconGap + labelW;
+    const groupX = setBtn.x + (setBtn.width - groupW) / 2;
+    const setCy = setBtn.y + setBtn.height / 2;
+    drawGearIcon(ctx, groupX + iconR, setCy, iconR, setFg, this.prefs.muted);
+    ctx.fillStyle = setFg;
+    ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    drawFittedText(
-      ctx,
-      recordText,
-      cx,
-      this.layout.titleTechBtn.y + this.layout.titleTechBtn.height + 20,
-      width - 32,
-      11,
-      '600',
-      9,
-    );
+    drawFittedText(ctx, setLabel, groupX + iconR * 2 + iconGap, setCy + 0.5, setBtn.width - 36, 12, '600', 9);
 
     ctx.restore();
   }
 
   private renderTopBar(ctx: Canvas2DContextLike, totalDps: number): void {
     const { topBar, speedBtn, muteBtn, restartBtn } = this.layout;
+    const loc = this.prefs.locale;
+    const maxWaves = getCampaignWaves(this.state.edition);
     const compact = this.layout.mode === 'portrait';
 
     drawCanvasPanel(ctx, topBar, {
       fill: COLORS.panel,
       border: COLORS.border,
-      radius: 12,
+      radius: 14,
     });
 
     ctx.save();
     ctx.textBaseline = 'middle';
     const midY = topBar.y + topBar.height / 2;
-    const leftX = topBar.x + 14;
 
-    // Wave Badge
-    ctx.textAlign = 'left';
-    ctx.fillStyle = this.state.wave % 4 === 0 ? COLORS.coral : COLORS.textPrimary;
-    const waveLabel = this.state.endless
-      ? `无尽 W${this.state.wave}`
-      : `波次 ${this.state.wave}/${CAMPAIGN_WAVES}`;
-    drawFittedText(ctx, waveLabel, leftX, midY, compact ? 84 : 112, compact ? 13 : 16, '700', 11);
+    // 1. LEFT side: Interactive utility buttons (1x, Settings vector icon, Restart vector icon) — never overlaps WeChat's top-right capsule!
+    const drawMiniShell = (rect: Rect, accent: string, active: boolean): boolean => {
+      const hovered = pointInRect(this.pointerX, this.pointerY, rect);
+      fillRoundedRect(ctx, rect, 10, active ? accent : hovered ? '#273C66' : COLORS.surface);
+      strokeRoundedRect(ctx, rect, 10, hovered || active ? accent : COLORS.border, 1.4);
+      return active;
+    };
 
-    // Core Shield HP
-    const hpX = leftX + (compact ? 74 : 122);
-    const hpColor =
-      this.state.coreHp > this.state.coreMaxHp * 0.45
-        ? COLORS.cyan
-        : this.state.coreHp > this.state.coreMaxHp * 0.22
-          ? COLORS.amber
-          : COLORS.coral;
-    ctx.fillStyle = hpColor;
+    // Speed button (1x / 2x)
+    const speedActive = drawMiniShell(speedBtn, COLORS.amber, this.state.speedMultiplier === 2);
+    ctx.fillStyle = speedActive ? '#061526' : COLORS.textPrimary;
+    ctx.textAlign = 'center';
     drawFittedText(
       ctx,
-      compact ? `盾 ${this.state.coreHp}/${this.state.coreMaxHp}` : `护盾 ${this.state.coreHp}/${this.state.coreMaxHp}`,
-      hpX,
-      midY,
-      compact ? 76 : 132,
-      compact ? 12 : 15,
+      `${this.state.speedMultiplier}x`,
+      speedBtn.x + speedBtn.width / 2,
+      speedBtn.y + speedBtn.height / 2,
+      speedBtn.width - 8,
+      compact ? 14 : 13,
       '700',
       10,
     );
 
-    // Credits
-    const credX = hpX + (compact ? 82 : 138);
-    ctx.fillStyle = COLORS.gold;
-    drawFittedText(
-      ctx,
-      `⚡${this.state.credits}`,
-      credX,
-      midY,
-      compact ? 54 : 80,
-      compact ? 13 : 16,
-      '700',
-      11,
+    // Settings button (Big crisp vector gear icon on mobile; icon + label on desktop)
+    const settingsActive = drawMiniShell(
+      muteBtn,
+      this.prefs.muted ? COLORS.coral : COLORS.violet,
+      this.metaModal.kind === 'settings',
     );
+    const settingsFg = settingsActive ? '#061526' : this.prefs.muted ? COLORS.coral : COLORS.textPrimary;
+    if (compact) {
+      drawGearIcon(
+        ctx,
+        muteBtn.x + muteBtn.width / 2,
+        muteBtn.y + muteBtn.height / 2,
+        Math.min(10.5, muteBtn.height * 0.31),
+        settingsFg,
+        this.prefs.muted,
+      );
+    } else {
+      drawGearIcon(ctx, muteBtn.x + 17, muteBtn.y + muteBtn.height / 2, 7.5, settingsFg, this.prefs.muted);
+      ctx.fillStyle = settingsFg;
+      ctx.textAlign = 'left';
+      drawFittedText(
+        ctx,
+        this.prefs.muted ? t(loc, 'topBtnMuted') : t(loc, 'topBtnSettings'),
+        muteBtn.x + 29,
+        muteBtn.y + muteBtn.height / 2,
+        muteBtn.width - 34,
+        12,
+        '700',
+        9,
+      );
+    }
 
-    // Landscape-only DPS & Score stats
-    if (!compact) {
-      const dpsX = credX + 94;
-      ctx.fillStyle = COLORS.emerald;
-      drawFittedText(ctx, `预估DPS ${totalDps}`, dpsX, midY, 130, 14, '700', 11);
+    // Restart button (Big crisp vector circular-arrow icon on mobile; icon + label on desktop)
+    const restartActive = drawMiniShell(restartBtn, COLORS.coral, this.showRestartConfirm);
+    const restartFg = restartActive ? '#061526' : COLORS.textPrimary;
+    if (compact) {
+      drawRestartIcon(
+        ctx,
+        restartBtn.x + restartBtn.width / 2,
+        restartBtn.y + restartBtn.height / 2,
+        Math.min(10.5, restartBtn.height * 0.31),
+        restartFg,
+      );
+    } else {
+      drawRestartIcon(ctx, restartBtn.x + 17, restartBtn.y + restartBtn.height / 2, 7.5, restartFg);
+      ctx.fillStyle = restartFg;
+      ctx.textAlign = 'left';
+      drawFittedText(
+        ctx,
+        t(loc, 'topBtnRestart'),
+        restartBtn.x + 29,
+        restartBtn.y + restartBtn.height / 2,
+        restartBtn.width - 34,
+        12,
+        '700',
+        9,
+      );
+    }
 
-      const scoreX = dpsX + 136;
+    // 2. RIGHT side: Live wave, HP, credits (and power/score on desktop)
+    const statsLeftX = restartBtn.x + restartBtn.width + (compact ? 10 : 18);
+    const statsRightX = topBar.x + topBar.width - (compact ? 10 : 16);
+    const availW = Math.max(120, statsRightX - statsLeftX);
+    const hpColor =
+      this.state.coreHp > this.state.coreMaxHp * 0.45
+        ? COLORS.emerald
+        : this.state.coreHp > this.state.coreMaxHp * 0.22
+          ? COLORS.amber
+          : COLORS.coral;
+
+    if (compact) {
+      const col1W = Math.round(availW * 0.36);
+      const col2W = Math.round(availW * 0.36);
+      const col3W = Math.max(36, availW - col1W - col2W);
+      const isNarrow = this.viewport.width < 380;
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = COLORS.gold;
+      drawFittedText(ctx, `⚡${this.state.credits}`, statsRightX, midY, col3W - 2, isNarrow ? 12 : 14, '700', 9);
+
+      ctx.fillStyle = hpColor;
+      drawFittedText(
+        ctx,
+        `♥ ${this.state.coreHp}`,
+        statsRightX - col3W - 4,
+        midY,
+        col2W - 4,
+        isNarrow ? 12 : 14,
+        '700',
+        9,
+      );
+
+      ctx.fillStyle = this.state.wave % 4 === 0 ? COLORS.coral : COLORS.textPrimary;
+      const waveLabel = this.state.endless
+        ? `W${this.state.wave}`
+        : t(loc, 'topWaveShort', { w: this.state.wave, max: maxWaves });
+      drawFittedText(
+        ctx,
+        waveLabel,
+        statsRightX - col3W - col2W - 8,
+        midY,
+        col1W - 2,
+        isNarrow ? 12 : 13,
+        '700',
+        9,
+      );
+    } else {
+      ctx.textAlign = 'right';
       ctx.fillStyle = COLORS.textMuted;
       drawFittedText(
         ctx,
-        `积分 ${this.state.score}  •  击破 ${this.state.totalKills}`,
-        scoreX,
+        t(loc, 'topScoreKills', { score: this.state.score, kills: this.state.totalKills }),
+        statsRightX,
         midY,
-        Math.max(80, speedBtn.x - scoreX - 12),
+        180,
         13,
         '600',
         10,
       );
+
+      const dpsRight = statsRightX - 190;
+      ctx.fillStyle = COLORS.cyan;
+      drawFittedText(ctx, t(loc, 'topDps', { dps: totalDps }), dpsRight, midY, 120, 14, '700', 10);
+
+      const credRight = dpsRight - 130;
+      ctx.fillStyle = COLORS.gold;
+      drawFittedText(ctx, `⚡${this.state.credits}`, credRight, midY, 80, 16, '700', 11);
+
+      const hpRight = credRight - 92;
+      ctx.fillStyle = hpColor;
+      drawFittedText(
+        ctx,
+        `♥ ${this.state.coreHp}/${this.state.coreMaxHp}`,
+        hpRight,
+        midY,
+        126,
+        15,
+        '700',
+        10,
+      );
+
+      const waveRight = hpRight - 136;
+      ctx.fillStyle = this.state.wave % 4 === 0 ? COLORS.coral : COLORS.textPrimary;
+      const waveLabel = this.state.endless
+        ? t(loc, 'topEndless', { w: this.state.wave })
+        : t(loc, 'topWave', { w: this.state.wave, max: maxWaves });
+      drawFittedText(ctx, waveLabel, waveRight, midY, Math.max(84, waveRight - statsLeftX), 16, '700', 10);
     }
-
-    // Compact utility buttons
-    const drawMiniBtn = (rect: Rect, label: string, accent: string, active: boolean): void => {
-      const hovered = pointInRect(this.pointerX, this.pointerY, rect);
-      fillRoundedRect(ctx, rect, 8, active ? accent : hovered ? '#23324D' : COLORS.surface);
-      strokeRoundedRect(ctx, rect, 8, hovered || active ? accent : COLORS.border, 1.3);
-      ctx.fillStyle = active ? '#080D1A' : COLORS.textPrimary;
-      ctx.textAlign = 'center';
-      drawFittedText(ctx, label, rect.x + rect.width / 2, rect.y + rect.height / 2, rect.width - 8, 12, '700', 9);
-    };
-
-    drawMiniBtn(speedBtn, `${this.state.speedMultiplier}x`, COLORS.amber, this.state.speedMultiplier === 2);
-    drawMiniBtn(muteBtn, this.muted ? '静音' : '音效', COLORS.cyan, !this.muted);
-    drawMiniBtn(restartBtn, '重开', COLORS.coral, false);
 
     ctx.restore();
   }
@@ -1234,6 +1737,7 @@ export class HexCoreApp {
     synergies: ReturnType<typeof computeBoardSynergies>,
   ): void {
     const { arenaRect, arenaCenterX, arenaCenterY, arenaScale, matrixRect, cellSize } = this.layout;
+    const loc = this.prefs.locale;
 
     drawCanvasPanel(ctx, arenaRect, {
       fill: COLORS.panel,
@@ -1252,28 +1756,38 @@ export class HexCoreApp {
     );
     ctx.clip();
 
-    // Screen shake transform
-    if (this.state.screenShakeMs > 0) {
-      const intensity = (this.state.screenShakeMs / 300) * this.state.screenShakeMag;
-      const sx = Math.sin(this.state.elapsedMs * 0.09) * intensity;
-      const sy = Math.cos(this.state.elapsedMs * 0.11) * intensity;
+    // Screen shake transform (respects user's Shake Intensity preference!)
+    if (this.state.screenShakeMs > 0 && this.prefs.shakeScale > 0) {
+      const intensity =
+        (this.state.screenShakeMs / 300) * this.state.screenShakeMag * this.prefs.shakeScale;
+      const sx = Math.sin(this.state.elapsedMs * 0.095) * intensity;
+      const sy = Math.cos(this.state.elapsedMs * 0.12) * intensity;
       ctx.translate(sx, sy);
     }
 
-    // Subtle radar coordinate grid
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.06)';
-    ctx.lineWidth = 1;
-    const step = 36;
-    ctx.beginPath();
+    // Soft radial cosmic arena glow (friendlier & warmer than sterile technical dark grid!)
+    const arenaGrad = ctx.createRadialGradient(
+      arenaCenterX,
+      arenaCenterY,
+      16,
+      arenaCenterX,
+      arenaCenterY,
+      Math.max(arenaRect.width, arenaRect.height) * 0.68,
+    );
+    arenaGrad.addColorStop(0, '#1B2D57');
+    arenaGrad.addColorStop(0.55, '#121E3D');
+    arenaGrad.addColorStop(1, '#0C142B');
+    ctx.fillStyle = arenaGrad;
+    ctx.fillRect(arenaRect.x, arenaRect.y, arenaRect.width, arenaRect.height);
+
+    // Subtle soft radar dots (gentler than sterile CAD grid lines)
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.12)';
+    const step = 42;
     for (let x = arenaRect.x + step; x < arenaRect.x + arenaRect.width; x += step) {
-      ctx.moveTo(x, arenaRect.y);
-      ctx.lineTo(x, arenaRect.y + arenaRect.height);
+      for (let y = arenaRect.y + step; y < arenaRect.y + arenaRect.height; y += step) {
+        ctx.fillRect(x, y, 1.5, 1.5);
+      }
     }
-    for (let y = arenaRect.y + step; y < arenaRect.y + arenaRect.height; y += step) {
-      ctx.moveTo(arenaRect.x, y);
-      ctx.lineTo(arenaRect.x + arenaRect.width, y);
-    }
-    ctx.stroke();
 
     // Shield Perimeter Ring & Orbit Blade Track
     const shieldPx = SHIELD_RADIUS * arenaScale;
@@ -1324,42 +1838,39 @@ export class HexCoreApp {
         ctx.fill();
         ctx.restore();
 
-        if (lane === 2 || (lane === 0 && this.state.onboardingStep >= 3)) {
+        const hasBottomToast =
+          this.state.achievementToastMs > 0 || (this.state.coachTipMs > 0 && Boolean(this.state.coachTipText));
+        if ((lane === 2 && !hasBottomToast) || (lane === 0 && this.state.onboardingStep >= 3)) {
           ctx.save();
           ctx.fillStyle = `rgba(251, 113, 133, ${(pulse * 0.85).toFixed(2)})`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           const labelY = lane === 0 ? pos.y - 14 : pos.y + 14;
-          drawFittedText(ctx, '敌人来袭', pos.x, labelY, 64, 10, '700', 8);
+          drawFittedText(ctx, t(loc, 'incomingLabel'), pos.x, labelY, 64, 10, '700', 8);
           ctx.restore();
         }
       }
     }
 
-    // Draw 5x5 Matrix container glow
-    fillRoundedRect(
-      ctx,
-      {
-        x: matrixRect.x - 4,
-        y: matrixRect.y - 4,
-        width: matrixRect.width + 8,
-        height: matrixRect.height + 8,
-      },
-      12,
-      'rgba(8, 13, 26, 0.78)',
-    );
-    strokeRoundedRect(
-      ctx,
-      {
-        x: matrixRect.x - 4,
-        y: matrixRect.y - 4,
-        width: matrixRect.width + 8,
-        height: matrixRect.height + 8,
-      },
-      12,
-      'rgba(56, 189, 248, 0.24)',
-      1.5,
-    );
+    // Draw crisp Matrix container glow — show clean 3x3 "九格" container initially, expand smoothly to 5x5 when outer tiles appear!
+    const isInitialNineGrid =
+      this.state.expandedOuterCount === 0 &&
+      (this.state.onboardingStep < 3 || this.state.wave <= 2);
+    const frameRect: Rect = isInitialNineGrid
+      ? {
+          x: matrixRect.x + cellSize - 6,
+          y: matrixRect.y + cellSize - 6,
+          width: cellSize * 3 + 12,
+          height: cellSize * 3 + 12,
+        }
+      : {
+          x: matrixRect.x - 4,
+          y: matrixRect.y - 4,
+          width: matrixRect.width + 8,
+          height: matrixRect.height + 8,
+        };
+    fillRoundedRect(ctx, frameRect, 14, 'rgba(12, 20, 43, 0.72)');
+    strokeRoundedRect(ctx, frameRect, 14, 'rgba(94, 234, 212, 0.36)', 1.8);
 
     const dropPreview = this.getActiveDropPreview();
     const expandCost = getExpandCellCost(this.state.expandedOuterCount);
@@ -1398,6 +1909,7 @@ export class HexCoreApp {
           `${this.state.coreHp}`,
           this.state.elapsedMs,
           this.state.breakerAvailable,
+          t(loc, 'coreLabel'),
         );
         continue;
       }
@@ -1405,22 +1917,27 @@ export class HexCoreApp {
       if (!cell.unlocked) {
         const isHoveredExpand =
           expandable && hoveredCell?.col === cell.col && hoveredCell.row === cell.row;
-        const shouldShowPrice = expandable && (showOuterPrices || isHoveredExpand);
+        const shouldShowPrice =
+          this.state.onboardingStep >= 3 && expandable && (showOuterPrices || isHoveredExpand);
+        // Hide locked outer cells completely during onboarding & Wave 1-2 so the board reads as a clean, approachable 3x3 九格!
+        if (isInitialNineGrid && !isHoveredExpand) {
+          continue;
+        }
         fillRoundedRect(
           ctx,
           inset,
-          7,
-          shouldShowPrice ? 'rgba(22, 34, 56, 0.45)' : 'rgba(8, 13, 26, 0.24)',
+          8,
+          shouldShowPrice ? 'rgba(28, 44, 82, 0.52)' : 'rgba(15, 25, 52, 0.22)',
         );
         strokeRoundedRect(
           ctx,
           inset,
-          7,
+          8,
           isHoveredExpand
             ? COLORS.cyan
             : shouldShowPrice
-              ? 'rgba(56, 189, 248, 0.34)'
-              : 'rgba(42, 59, 92, 0.2)',
+              ? 'rgba(56, 189, 248, 0.42)'
+              : 'rgba(53, 77, 125, 0.22)',
           isHoveredExpand ? 1.8 : 1,
         );
         if (shouldShowPrice) {
@@ -1460,7 +1977,7 @@ export class HexCoreApp {
             bg = `rgba(245, 158, 11, ${(0.16 + pulseWave * 0.14).toFixed(2)})`;
             border = COLORS.amber;
             lw = 2.4;
-            cellHintTag = { text: '可合体!', color: COLORS.amber };
+            cellHintTag = { text: t(loc, 'hintMerge'), color: COLORS.amber };
           } else if (!cell.module) {
             const srcDef = MODULE_CATALOG[activeSource.kind];
             const adjWeapon = ORTHOGONAL_DIRS.some(([dc, dr]) => {
@@ -1478,12 +1995,12 @@ export class HexCoreApp {
               bg = `rgba(245, 158, 11, ${(0.1 + pulseWave * 0.1).toFixed(2)})`;
               border = COLORS.amber;
               lw = 2;
-              cellHintTag = { text: '连线位', color: COLORS.amber };
+              cellHintTag = { text: t(loc, 'hintLinkSlot'), color: COLORS.amber };
             } else if (srcDef.category === 'weapon' && adjCoreOrSupport) {
               bg = `rgba(52, 211, 153, ${(0.08 + pulseWave * 0.08).toFixed(2)})`;
               border = COLORS.emerald;
               lw = 1.8;
-              cellHintTag = { text: '增幅位', color: COLORS.emerald };
+              cellHintTag = { text: t(loc, 'hintBuffSlot'), color: COLORS.emerald };
             }
           }
         }
@@ -1595,9 +2112,10 @@ export class HexCoreApp {
         showPips: false,
       });
 
-      // Crisp bottom identity label right inside cell: e.g. "激光 L2" / "棱镜 L1"
+      // Crisp bottom identity label right inside cell: e.g. "激光 L2" / "LAS L2"
       if (!beingDragged) {
-        const tagText = mod.tier === 4 ? `${def.shortName}★4` : `${def.shortName}L${mod.tier}`;
+        const modLoc = getLocalizedModule(mod.kind, loc);
+        const tagText = mod.tier === 4 ? `${modLoc.shortName}★4` : `${modLoc.shortName}L${mod.tier}`;
         const pillH = Math.max(12, Math.round(cellSize * 0.24));
         const pillW = Math.max(28, rect.width - 8);
         const pillRect: Rect = {
@@ -1610,7 +2128,7 @@ export class HexCoreApp {
         ctx.fillStyle = mod.tier >= 3 ? COLORS.amber : def.color;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        drawFittedText(ctx, tagText, cx, pillRect.y + pillH / 2, pillW - 4, 10, '700', 8);
+        drawFittedText(ctx, tagText, cx, pillRect.y + pillH / 2, pillW - 4, 10, '700', 7);
 
         // Warning pill if a support module has ZERO adjacent weapons!
         if (this.state.phase === 'prep' && isSupportUnlinked(this.state, cell.col, cell.row)) {
@@ -1622,7 +2140,7 @@ export class HexCoreApp {
           };
           fillRoundedRect(ctx, warnRect, 4, 'rgba(245, 158, 11, 0.92)');
           ctx.fillStyle = '#080D1A';
-          drawFittedText(ctx, '需邻武器', cx, warnRect.y + 6.5, pillW - 2, 9, '700', 7);
+          drawFittedText(ctx, t(loc, 'hintNeedWeapon'), cx, warnRect.y + 6.5, pillW - 2, 9, '700', 7);
         }
       }
     }
@@ -1635,8 +2153,8 @@ export class HexCoreApp {
         const mx = (fromRect.x + fromRect.width / 2 + toRect.x + toRect.width / 2) / 2;
         const my = (fromRect.y + fromRect.height / 2 + toRect.y + toRect.height / 2) / 2;
         const shortLabel =
-          link.kind === 'core' ? '+20%速' : link.label;
-        const bw = Math.min(46, Math.max(30, shortLabel.length * 7 + 8));
+          link.kind === 'core' ? t(loc, 'badgeCoreSpeed') : localizeLinkLabel(link.label, loc);
+        const bw = Math.min(48, Math.max(30, shortLabel.length * 6.5 + 8));
         const bh = 14;
         fillRoundedRect(ctx, { x: mx - bw / 2, y: my - bh / 2, width: bw, height: bh }, 4, 'rgba(8, 13, 26, 0.92)');
         strokeRoundedRect(ctx, { x: mx - bw / 2, y: my - bh / 2, width: bw, height: bh }, 4, link.color, 1);
@@ -1743,17 +2261,25 @@ export class HexCoreApp {
       ctx.restore();
     }
 
-    // Draw Floating Numbers
+    // Draw Floating Numbers (crisp dark outline + easeOutBack initial pop bounce!)
     for (const f of this.state.floatingNumbers) {
       const pos = worldToScreen(this.layout, f.x, f.y);
-      const alpha = clamp(f.ttlMs / f.maxTtlMs, 0, 1);
+      const lifeRatio = clamp(f.ttlMs / f.maxTtlMs, 0, 1);
+      const ageRatio = 1 - lifeRatio;
+      const pop = ageRatio < 0.22 ? 0.7 + 0.35 * easeOutBack(ageRatio / 0.22) : 1;
+      const alpha = lifeRatio < 0.3 ? lifeRatio / 0.3 : 1;
       ctx.save();
       ctx.globalAlpha = alpha;
-      ctx.fillStyle = f.color;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = `700 ${Math.round(13 * f.scale)}px ui-monospace, monospace`;
-      ctx.fillText(f.text, pos.x, pos.y);
+      ctx.font = `700 ${Math.max(10, Math.round(13 * f.scale * pop))}px ui-monospace, monospace`;
+      ctx.lineWidth = 3;
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = 'rgba(8, 13, 26, 0.92)';
+      const floatText = localizeRuntimeText(f.text, loc);
+      ctx.strokeText(floatText, pos.x, pos.y);
+      ctx.fillStyle = f.color;
+      ctx.fillText(floatText, pos.x, pos.y);
       ctx.restore();
     }
 
@@ -1762,12 +2288,15 @@ export class HexCoreApp {
       const tRect = getCellRect(this.layout, dropPreview.col, dropPreview.row);
       const badgeLabel =
         dropPreview.preview.action === 'merge'
-          ? `合体 LV.${dropPreview.preview.resultingTier}!`
+          ? t(loc, 'badgeMergeTier', { tier: dropPreview.preview.resultingTier ?? 2 })
           : dropPreview.preview.action === 'swap'
-            ? '交换位置'
+            ? t(loc, 'badgeSwap')
             : dropPreview.preview.previewLinks.length > 0
-              ? dropPreview.preview.previewLinks.map((l) => l.label).slice(0, 2).join(' ')
-              : '放置模块';
+              ? dropPreview.preview.previewLinks
+                  .map((l) => localizeLinkLabel(l.label, loc))
+                  .slice(0, 2)
+                  .join(' ')
+              : t(loc, 'badgePlace');
       const badgeW = Math.max(76, Math.min(160, badgeLabel.length * 10 + 18));
       const bx = clamp(tRect.x + tRect.width / 2 - badgeW / 2, arenaRect.x + 8, arenaRect.x + arenaRect.width - badgeW - 8);
       const by = Math.max(arenaRect.y + 8, tRect.y - 28);
@@ -1785,30 +2314,44 @@ export class HexCoreApp {
       drawFittedText(ctx, badgeLabel, bx + badgeW / 2, by + 11, badgeW - 10, 11, '700', 9);
     }
 
-    // Boss HP Bar at top of arena (supports all 5 Bosses!)
+    // Boss HP Bar & Threat Vignette at top of arena (supports all 5 Bosses!)
     const activeBoss = this.state.enemies.find((e) => e.isBoss);
     if (activeBoss) {
       const bossDef = ENEMY_CATALOG[activeBoss.kind];
-      const bw = Math.min(340, arenaRect.width - 36);
+      const dangerPulse = 0.45 + 0.45 * Math.sin(this.state.elapsedMs * 0.008);
+      drawDangerVignette(ctx, arenaRect, dangerPulse, bossDef.color);
+
+      const bw = Math.min(360, arenaRect.width - 32);
       const bx = arenaCenterX - bw / 2;
-      const by = arenaRect.y + 12;
-      fillRoundedRect(ctx, { x: bx, y: by, width: bw, height: 22 }, 8, 'rgba(8, 13, 26, 0.88)');
-      const ratio = clamp((activeBoss.hp + activeBoss.shield) / Math.max(1, activeBoss.maxHp + activeBoss.maxShield), 0, 1);
-      fillRoundedRect(ctx, { x: bx + 2, y: by + 2, width: Math.max(4, (bw - 4) * ratio), height: 18 }, 6, bossDef.color);
-      strokeRoundedRect(ctx, { x: bx, y: by, width: bw, height: 22 }, 8, bossDef.color, 1.5);
+      const by = arenaRect.y + 10;
+      fillRoundedRect(ctx, { x: bx, y: by, width: bw, height: 24 }, 8, 'rgba(8, 13, 26, 0.92)');
+      const totalMax = Math.max(1, activeBoss.maxHp + activeBoss.maxShield);
+      const hpW = Math.max(0, (bw - 4) * clamp(activeBoss.hp / totalMax, 0, 1));
+      const shieldW = Math.max(0, (bw - 4) * clamp(activeBoss.shield / totalMax, 0, 1));
+      if (hpW > 1) {
+        fillRoundedRect(ctx, { x: bx + 2, y: by + 2, width: hpW, height: 20 }, 6, bossDef.color);
+      }
+      if (shieldW > 1) {
+        fillRoundedRect(ctx, { x: bx + 2 + hpW, y: by + 2, width: shieldW, height: 20 }, 4, COLORS.cyan);
+      }
+      strokeRoundedRect(ctx, { x: bx, y: by, width: bw, height: 24 }, 8, bossDef.color, 1.6);
       ctx.fillStyle = '#FFFFFF';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
+      const bossLoc = getLocalizedEnemy(activeBoss.kind, loc);
       drawFittedText(
         ctx,
-        `${bossDef.name}  ${activeBoss.hp}${activeBoss.shield > 0 ? ` (+${activeBoss.shield}盾)` : ''}`,
+        `👑 ${bossLoc.name}  ${activeBoss.hp}${activeBoss.shield > 0 ? t(loc, 'bossShieldTag', { shield: activeBoss.shield }) : ''}`,
         arenaCenterX,
-        by + 11,
+        by + 12,
         bw - 16,
         11,
         '700',
         9,
       );
+    } else if (this.state.phase === 'combat' && shieldHpRatio < 0.35) {
+      const lowHpPulse = 0.4 + 0.55 * Math.sin(this.state.elapsedMs * 0.01);
+      drawDangerVignette(ctx, arenaRect, lowHpPulse, COLORS.coral);
     }
 
     // Achievement Unlock Toast Notification
@@ -1824,7 +2367,16 @@ export class HexCoreApp {
       ctx.fillStyle = COLORS.gold;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      drawFittedText(ctx, `★ ${this.state.achievementToastText}`, arenaCenterX, ty + 14, tw - 16, 11, '700', 9);
+      drawFittedText(
+        ctx,
+        `★ ${localizeRuntimeText(this.state.achievementToastText, loc)}`,
+        arenaCenterX,
+        ty + 14,
+        tw - 16,
+        11,
+        '700',
+        9,
+      );
       ctx.restore();
     }
 
@@ -1848,7 +2400,16 @@ export class HexCoreApp {
       ctx.fillStyle = isWarning ? COLORS.amber : COLORS.emerald;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      drawFittedText(ctx, this.state.coachTipText, arenaCenterX, hy + 13, hintW - 16, 11, '700', 9);
+      drawFittedText(
+        ctx,
+        localizeRuntimeText(this.state.coachTipText, loc),
+        arenaCenterX,
+        hy + 13,
+        hintW - 16,
+        11,
+        '700',
+        9,
+      );
       ctx.restore();
     }
 
@@ -1865,7 +2426,16 @@ export class HexCoreApp {
       ctx.fillStyle = COLORS.textPrimary;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      drawFittedText(ctx, this.state.waveBannerText, arenaCenterX, by + 15, bw - 16, 13, '700', 10);
+      drawFittedText(
+        ctx,
+        localizeRuntimeText(this.state.waveBannerText, loc),
+        arenaCenterX,
+        by + 15,
+        bw - 16,
+        13,
+        '700',
+        10,
+      );
       ctx.restore();
     }
 
@@ -1878,6 +2448,7 @@ export class HexCoreApp {
   ): void {
     const panel = this.layout.leftPanel;
     if (!panel) return;
+    const loc = this.prefs.locale;
 
     drawCanvasPanel(ctx, panel, { fill: COLORS.panel, border: COLORS.border, radius: 14 });
 
@@ -1890,7 +2461,7 @@ export class HexCoreApp {
     ctx.textBaseline = 'top';
 
     ctx.fillStyle = COLORS.textMuted;
-    drawFittedText(ctx, '模块与电路监视器', padX, cursorY, innerW, 11, '700', 10);
+    drawFittedText(ctx, t(loc, 'inspectorTitle'), padX, cursorY, innerW, 11, '700', 10);
     cursorY += 22;
 
     // Determine inspected item (selected cell, hovered cell, or selected shop card)
@@ -1910,58 +2481,72 @@ export class HexCoreApp {
     if (inspectedCell?.module) {
       const mod = inspectedCell.module;
       const def = MODULE_CATALOG[mod.kind];
+      const modLoc = getLocalizedModule(mod.kind, loc);
       const stats = synergies.statsByCell.get(cellIndex(mod.col, mod.row));
 
       ctx.fillStyle = def.color;
-      drawFittedText(ctx, `${def.name}  LV.${mod.tier}`, padX, cursorY, innerW, 17, '700', 13);
+      drawFittedText(ctx, `${modLoc.name}  LV.${mod.tier}`, padX, cursorY, innerW, 17, '700', 12);
       cursorY += 24;
 
       ctx.fillStyle = COLORS.textMuted;
-      drawFittedText(ctx, `${def.roleTag} • 售价 ⚡${getModuleSellValue(mod.kind, mod.tier)}`, padX, cursorY, innerW, 11, '600', 10);
+      drawFittedText(
+        ctx,
+        t(loc, 'inspSell', { role: modLoc.roleTag, val: getModuleSellValue(mod.kind, mod.tier) }),
+        padX,
+        cursorY,
+        innerW,
+        11,
+        '600',
+        9,
+      );
       cursorY += 20;
 
       if (def.category === 'weapon' && stats) {
         ctx.fillStyle = COLORS.textPrimary;
         drawFittedText(
           ctx,
-          `单发 ${Math.round(stats.damage)}  •  攻速 ${stats.fireRate.toFixed(2)}/s`,
+          t(loc, 'inspDmgRate', { dmg: Math.round(stats.damage), rate: stats.fireRate.toFixed(2) }),
           padX,
           cursorY,
           innerW,
           12,
           '600',
-          10,
+          9,
         );
         cursorY += 18;
         drawFittedText(
           ctx,
-          `多目标 ×${stats.multiTargets}  •  暴击 ${Math.round(stats.critChance * 100)}%`,
+          t(loc, 'inspMultiCrit', { multi: stats.multiTargets, crit: Math.round(stats.critChance * 100) }),
           padX,
           cursorY,
           innerW,
           12,
           '600',
-          10,
+          9,
         );
         cursorY += 18;
         ctx.fillStyle = COLORS.emerald;
-        drawFittedText(ctx, `实时预估 DPS: ${stats.estimatedDps}`, padX, cursorY, innerW, 13, '700', 11);
+        drawFittedText(ctx, t(loc, 'inspEstDps', { dps: stats.estimatedDps }), padX, cursorY, innerW, 13, '700', 10);
         cursorY += 22;
       } else if (mod.kind === 'bank' && stats) {
         ctx.fillStyle = COLORS.gold;
-        drawFittedText(ctx, `波次预计生息: +${stats.bankYield}⚡`, padX, cursorY, innerW, 13, '700', 11);
+        drawFittedText(ctx, t(loc, 'inspBankYield', { val: stats.bankYield }), padX, cursorY, innerW, 13, '700', 10);
         cursorY += 22;
       } else if (mod.kind === 'capacitor' && stats) {
         ctx.fillStyle = COLORS.violet;
         drawFittedText(
           ctx,
-          `充能 ${mod.chargeCount}/${stats.capacitorThreshold} • 核爆 ${Math.round(stats.capacitorNovaDamage)}`,
+          t(loc, 'inspCapCharge', {
+            cur: mod.chargeCount,
+            max: stats.capacitorThreshold,
+            dmg: Math.round(stats.capacitorNovaDamage),
+          }),
           padX,
           cursorY,
           innerW,
           12,
           '700',
-          10,
+          9,
         );
         cursorY += 22;
       }
@@ -1970,7 +2555,9 @@ export class HexCoreApp {
         ctx.fillStyle = COLORS.amber;
         drawFittedText(
           ctx,
-          `已连线: ${stats.incomingLinks.map((l) => l.label).join(' / ')}`,
+          t(loc, 'inspLinked', {
+            links: stats.incomingLinks.map((l) => localizeLinkLabel(l.label, loc)).join(' / '),
+          }),
           padX,
           cursorY,
           innerW,
@@ -1982,28 +2569,38 @@ export class HexCoreApp {
       }
     } else if (inspectedOffer) {
       const def = MODULE_CATALOG[inspectedOffer.kind];
+      const modLoc = getLocalizedModule(inspectedOffer.kind, loc);
       ctx.fillStyle = def.color;
-      drawFittedText(ctx, `${def.name} LV.${inspectedOffer.tier} (⚡${inspectedOffer.cost})`, padX, cursorY, innerW, 16, '700', 12);
+      drawFittedText(
+        ctx,
+        `${modLoc.name} LV.${inspectedOffer.tier} (⚡${inspectedOffer.cost})`,
+        padX,
+        cursorY,
+        innerW,
+        16,
+        '700',
+        11,
+      );
       cursorY += 24;
       ctx.fillStyle = COLORS.textPrimary;
-      const descLines = wrapCanvasText(ctx, def.description, innerW, 11, '400');
+      const descLines = wrapCanvasText(ctx, modLoc.description, innerW, 11, '400');
       for (const line of descLines.slice(0, 3)) {
         drawFittedText(ctx, line, padX, cursorY, innerW, 11, '400', 9);
         cursorY += 17;
       }
       ctx.fillStyle = COLORS.cyan;
-      drawFittedText(ctx, '点击或拖入右侧高亮格子即可部署/合体', padX, cursorY + 4, innerW, 11, '600', 9);
+      drawFittedText(ctx, t(loc, 'inspectorClickToPlace'), padX, cursorY + 4, innerW, 11, '600', 9);
       cursorY += 26;
     } else {
       ctx.fillStyle = COLORS.textPrimary;
-      drawFittedText(ctx, '悬停或点击任意模块查看连线', padX, cursorY, innerW, 12, '600', 10);
+      drawFittedText(ctx, t(loc, 'inspectorEmptyTitle'), padX, cursorY, innerW, 12, '600', 10);
       cursorY += 22;
       ctx.fillStyle = COLORS.textMuted;
-      drawFittedText(ctx, '• 中心主核四邻默认 +20% 攻速', padX, cursorY, innerW, 11, '400', 9);
+      drawFittedText(ctx, t(loc, 'inspectorTip1'), padX, cursorY, innerW, 11, '400', 9);
       cursorY += 18;
-      drawFittedText(ctx, '• 同名同阶拖拽重叠即可升阶', padX, cursorY, innerW, 11, '400', 9);
+      drawFittedText(ctx, t(loc, 'inspectorTip2'), padX, cursorY, innerW, 11, '400', 9);
       cursorY += 18;
-      drawFittedText(ctx, '• 棱镜/超频/电容放炮台旁叠乘', padX, cursorY, innerW, 11, '400', 9);
+      drawFittedText(ctx, t(loc, 'inspectorTip3'), padX, cursorY, innerW, 11, '400', 9);
       cursorY += 24;
     }
 
@@ -2020,22 +2617,23 @@ export class HexCoreApp {
     let py = protoStartY + 14;
     const entries = Object.entries(this.state.activeProtocols);
     ctx.fillStyle = COLORS.textMuted;
-    drawFittedText(ctx, `已激活协议 (${entries.length})`, padX, py, innerW, 11, '700', 10);
+    drawFittedText(ctx, t(loc, 'inspectorActiveProtocols', { n: entries.length }), padX, py, innerW, 11, '700', 10);
     py += 22;
 
     if (entries.length === 0) {
       ctx.fillStyle = 'rgba(148, 163, 184, 0.65)';
-      drawFittedText(ctx, '清完每波后可三选一强力构筑协议', padX, py, innerW, 11, '400', 9);
+      drawFittedText(ctx, t(loc, 'inspectorNoProtocols'), padX, py, innerW, 11, '400', 9);
     } else {
       const maxY = panel.y + panel.height - 46;
       for (const [pid, stacks] of entries) {
         if (py > maxY) break;
         const pdef = getProtocolById(pid);
         if (!pdef) continue;
+        const pLoc = getLocalizedProtocol(pid, loc);
         fillRoundedRect(ctx, { x: padX, y: py, width: innerW, height: 28 }, 7, COLORS.surface);
         strokeRoundedRect(ctx, { x: padX, y: py, width: innerW, height: 28 }, 7, pdef.accent, 1);
         ctx.fillStyle = pdef.accent;
-        drawFittedText(ctx, `${pdef.name}${stacks > 1 ? ` ×${stacks}` : ''}`, padX + 8, py + 7, innerW - 16, 11, '700', 9);
+        drawFittedText(ctx, `${pLoc.name}${stacks > 1 ? ` ×${stacks}` : ''}`, padX + 8, py + 7, innerW - 16, 11, '700', 9);
         py += 34;
       }
     }
@@ -2045,7 +2643,7 @@ export class HexCoreApp {
     ctx.fillStyle = this.state.breakerAvailable ? COLORS.emerald : COLORS.textMuted;
     drawFittedText(
       ctx,
-      this.state.breakerAvailable ? '● 紧急熔断保命：就绪（1次/局）' : '○ 紧急熔断保命：已触发',
+      this.state.breakerAvailable ? t(loc, 'inspectorBreakerReady') : t(loc, 'inspectorBreakerUsed'),
       padX,
       footY,
       innerW,
@@ -2060,6 +2658,7 @@ export class HexCoreApp {
   private renderRightShopPanel(ctx: Canvas2DContextLike): void {
     const panel = this.layout.rightPanel;
     if (!panel) return;
+    const loc = this.prefs.locale;
 
     drawCanvasPanel(ctx, panel, { fill: COLORS.panel, border: COLORS.border, radius: 14 });
     const padX = panel.x + 12;
@@ -2069,20 +2668,20 @@ export class HexCoreApp {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     ctx.fillStyle = COLORS.textPrimary;
-    drawFittedText(ctx, '模块补给站', padX, panel.y + 14, innerW, 15, '700', 12);
+    drawFittedText(ctx, t(loc, 'shopTitle'), padX, panel.y + 14, innerW, 15, '700', 12);
 
     ctx.fillStyle = this.state.wave % 4 === 0 ? COLORS.coral : COLORS.textMuted;
     const waveHint =
       this.state.wave % 4 === 0
-        ? `警告：第 ${this.state.wave} 波包含过载母核 BOSS`
-        : `第 ${this.state.wave} 波来袭方向：${this.state.nextWaveLanes.length} 面包夹`;
+        ? t(loc, 'shopBossWarn', { w: this.state.wave })
+        : t(loc, 'shopLaneHint', { w: this.state.wave, lanes: this.state.nextWaveLanes.length });
     drawFittedText(ctx, waveHint, padX, panel.y + 38, innerW, 11, '600', 9);
 
     if (this.state.nextWaveEnemyHpMult > 1) {
       ctx.fillStyle = COLORS.amber;
       drawFittedText(
         ctx,
-        `高压扩容契约生效：下波敌血 ×${this.state.nextWaveEnemyHpMult.toFixed(2)}`,
+        t(loc, 'shopContractWarn', { mult: this.state.nextWaveEnemyHpMult.toFixed(2) }),
         padX,
         panel.y + 56,
         innerW,
@@ -2097,10 +2696,15 @@ export class HexCoreApp {
       this.renderShopCard(ctx, i, false);
     }
 
-    // High-Voltage Expand / WeChat Ad Expand button
-    const expandLabel = this.state.isAdEnabled
-      ? `看广告扩2格 (${this.state.highVoltageUsesLeft})`
-      : `高压扩2格[E] 敌血+15% (${this.state.highVoltageUsesLeft})`;
+    // High-Voltage Expand (Steam/Web) or Platform Ad Expand (WeChat only via host.getAdLabel)
+    const isEarlyGuide = this.state.phase === 'prep' && this.state.onboardingStep < 2;
+    ctx.save();
+    if (isEarlyGuide) ctx.globalAlpha = 0.28;
+    const expandLabel =
+      COMPILE_ALLOW_ADS && this.state.isAdEnabled
+        ? (this.host.getAdLabel?.('expand', this.state.highVoltageUsesLeft, loc) ??
+          t(loc, 'btnExpandShort', { n: this.state.highVoltageUsesLeft }))
+        : t(loc, 'btnExpandSteam', { n: this.state.highVoltageUsesLeft });
     drawCanvasButton(
       ctx,
       {
@@ -2124,7 +2728,10 @@ export class HexCoreApp {
       ctx,
       {
         id: 'reroll',
-        label: rerollCost === 0 ? '刷新 免费[F]' : `刷新 ⚡${rerollCost}[F]`,
+        label:
+          rerollCost === 0
+            ? t(loc, 'btnRerollFree')
+            : t(loc, 'btnRerollCost', { cost: rerollCost }),
         rect: this.layout.rerollBtn,
         accent: COLORS.amber,
       },
@@ -2143,26 +2750,33 @@ export class HexCoreApp {
       ctx,
       {
         id: 'sell',
-        label: canSell ? '出售模块 (+75%)' : '拖至此处出售',
+        label: canSell ? t(loc, 'btnSellActive') : t(loc, 'btnSellIdle'),
         rect: this.layout.sellBtn,
         accent: canSell ? COLORS.coral : COLORS.border,
       },
       { hovered: Boolean(sellHover), pressed: false },
     );
+    ctx.restore();
 
-    // Primary Start Wave button
+    // Primary Start Wave button (Vibrant Arcade Gradient CTA!)
     const isPrep = this.state.phase === 'prep';
+    const startWaveHover = isPrep && pointInRect(this.pointerX, this.pointerY, this.layout.startWaveBtn);
     drawCanvasButton(
       ctx,
       {
         id: 'start-wave',
-        label: isPrep ? `启动第 ${this.state.wave} 波 [SPACE]` : `第 ${this.state.wave} 波激战中...`,
+        label: isPrep
+          ? t(loc, 'btnStartWave', { w: this.state.wave })
+          : t(loc, 'btnInCombat', { w: this.state.wave }),
         rect: this.layout.startWaveBtn,
         accent: isPrep ? COLORS.cyan : COLORS.emerald,
+        glow: isPrep,
+        variant: isPrep ? 'primary' : 'secondary',
       },
       {
-        hovered: isPrep && pointInRect(this.pointerX, this.pointerY, this.layout.startWaveBtn),
-        pressed: false,
+        hovered: startWaveHover,
+        pressed: startWaveHover && this.pointerDown,
+        pulse: 0.5 + 0.5 * Math.sin(this.state.elapsedMs * 0.006),
       },
     );
 
@@ -2173,89 +2787,101 @@ export class HexCoreApp {
     const rect = this.layout.shopCards[idx]!;
     const lockRect = this.layout.shopLockBtns[idx]!;
     const offer = this.state.shop[idx];
+    const loc = this.prefs.locale;
+    const isGuiding = this.state.phase === 'prep' && this.state.onboardingStep < 3;
+    const isDimmedByGuide =
+      isGuiding &&
+      ((this.state.onboardingStep === 0 && offer?.kind !== 'laser') ||
+        (this.state.onboardingStep === 1 && offer?.kind !== 'prism'));
 
     if (!offer || offer.purchased) {
-      fillRoundedRect(ctx, rect, 10, 'rgba(15, 23, 42, 0.55)');
-      strokeRoundedRect(ctx, rect, 10, 'rgba(42, 59, 92, 0.45)', 1);
-      ctx.fillStyle = 'rgba(148, 163, 184, 0.5)';
+      fillRoundedRect(ctx, rect, 12, 'rgba(19, 31, 61, 0.45)');
+      strokeRoundedRect(ctx, rect, 12, 'rgba(53, 77, 125, 0.35)', 1);
+      ctx.fillStyle = 'rgba(165, 180, 212, 0.42)';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      drawFittedText(ctx, '已部署', rect.x + rect.width / 2, rect.y + rect.height / 2, rect.width - 12, 12, '600', 10);
+      drawFittedText(ctx, t(loc, 'shopDeployed'), rect.x + rect.width / 2, rect.y + rect.height / 2, rect.width - 12, 12, '600', 9);
       return;
     }
 
     const def = MODULE_CATALOG[offer.kind];
+    const modLoc = getLocalizedModule(offer.kind, loc);
     const affordable = this.state.credits >= offer.cost;
     const isSelected = this.selection.type === 'shop' && this.selection.offerId === offer.offerId;
     const hovered = pointInRect(this.pointerX, this.pointerY, rect);
     const mergeTargets = findMergeTargetsOnBoard(this.state, offer.kind, offer.tier);
     const canMerge = mergeTargets.length > 0;
     const catBg =
-      def.categoryLabel === '武器'
+      def.category === 'weapon'
         ? 'rgba(56, 189, 248, 0.22)'
-        : def.categoryLabel === '辅助'
-          ? 'rgba(245, 158, 11, 0.24)'
-          : 'rgba(250, 204, 21, 0.24)';
+        : def.kind === 'bank'
+          ? 'rgba(250, 204, 21, 0.24)'
+          : 'rgba(245, 158, 11, 0.24)';
     const catFg =
-      def.categoryLabel === '武器'
+      def.category === 'weapon'
         ? COLORS.cyan
-        : def.categoryLabel === '辅助'
-          ? COLORS.amber
-          : COLORS.gold;
+        : def.kind === 'bank'
+          ? COLORS.gold
+          : COLORS.amber;
 
-    fillRoundedRect(ctx, rect, 10, isSelected ? '#1E314F' : hovered ? '#1B2A44' : COLORS.surface);
+    ctx.save();
+    if (isDimmedByGuide) {
+      ctx.globalAlpha = 0.42;
+    }
+
+    fillRoundedRect(ctx, rect, 12, isSelected ? '#253C6B' : hovered ? '#223661' : COLORS.surface);
     strokeRoundedRect(
       ctx,
       rect,
-      10,
+      12,
       isSelected ? COLORS.cyan : canMerge ? COLORS.amber : hovered ? def.color : COLORS.border,
-      isSelected ? 2.4 : canMerge ? 1.9 : 1.3,
+      isSelected ? 2.4 : canMerge ? 2.0 : 1.3,
     );
 
-    ctx.save();
     if (!compact) {
       // Landscape card layout: icon on left, [Category] + Name + plain 1-line effect + Price & Merge badge
       const iconCx = rect.x + 30;
       const iconCy = rect.y + rect.height / 2;
-      drawModuleGlyph(ctx, offer.kind, offer.tier, iconCx, iconCy, 18, {
+      drawModuleGlyph(ctx, offer.kind, offer.tier, iconCx, iconCy, 19, {
         elapsedMs: this.state.elapsedMs,
         alpha: affordable ? 1 : 0.45,
         showPips: offer.tier > 1,
       });
 
       const tx = rect.x + 56;
-      const maxTw = rect.width - 106;
+      const maxTw = rect.width - 102;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
 
-      // Category pill [武器] / [辅助] / [经济]
-      fillRoundedRect(ctx, { x: tx, y: rect.y + 10, width: 32, height: 17 }, 4, catBg);
+      // Category pill [武器] / [WPN]
+      const catW = 34;
+      fillRoundedRect(ctx, { x: tx, y: rect.y + 10, width: catW, height: 17 }, 5, catBg);
       ctx.fillStyle = catFg;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      drawFittedText(ctx, def.categoryLabel, tx + 16, rect.y + 18.5, 28, 10, '700', 8);
+      drawFittedText(ctx, modLoc.categoryLabel, tx + catW / 2, rect.y + 18.5, catW - 4, 10, '700', 7);
 
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
       ctx.fillStyle = affordable ? COLORS.textPrimary : COLORS.textMuted;
       drawFittedText(
         ctx,
-        `${def.name}${offer.tier > 1 ? ` L${offer.tier}` : ''}`,
-        tx + 37,
+        `${modLoc.name}${offer.tier > 1 ? ` L${offer.tier}` : ''}`,
+        tx + catW + 6,
         rect.y + 11,
-        Math.max(40, maxTw - 37),
+        Math.max(40, maxTw - catW - 6),
         14,
         '700',
-        11,
+        10,
       );
 
-      // Plain-language 1-line summary so beginners understand immediately!
+      // Plain-language 1-line summary
       ctx.fillStyle = COLORS.textMuted;
-      drawFittedText(ctx, def.plainSummary, tx, rect.y + 34, rect.width - 66, 11, '600', 9);
+      drawFittedText(ctx, modLoc.plainSummary, tx, rect.y + 34, rect.width - 66, 11, '600', 8);
 
-      // Bottom row: Cost + Shortcut + Live "★可合体!" badge
+      // Bottom row: Cost + Live "★合体!" badge
       ctx.fillStyle = affordable ? COLORS.gold : COLORS.coral;
-      drawFittedText(ctx, `⚡${offer.cost}  [${idx + 1}]`, tx, rect.y + rect.height - 23, 72, 12, '700', 10);
+      drawFittedText(ctx, `⚡${offer.cost}`, tx, rect.y + rect.height - 23, 62, 13, '700', 10);
 
       if (canMerge) {
         const badgeRect: Rect = {
@@ -2264,21 +2890,15 @@ export class HexCoreApp {
           width: 68,
           height: 19,
         };
-        fillRoundedRect(ctx, badgeRect, 5, COLORS.amber);
-        ctx.fillStyle = '#080D1A';
+        fillRoundedRect(ctx, badgeRect, 6, COLORS.amber);
+        ctx.fillStyle = '#140B02';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        drawFittedText(ctx, '★可合体!', badgeRect.x + badgeRect.width / 2, badgeRect.y + 9.5, 62, 10, '700', 8);
+        drawFittedText(ctx, t(loc, 'badgeMergeFull'), badgeRect.x + badgeRect.width / 2, badgeRect.y + 9.5, 62, 10, '700', 7);
       }
     } else {
-      // Portrait compact card layout: category badge top-left, merge sparkle top, icon, name + role + cost
-      fillRoundedRect(ctx, { x: rect.x + 5, y: rect.y + 5, width: 22, height: 16 }, 4, catBg);
-      ctx.fillStyle = catFg;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      drawFittedText(ctx, def.categoryLabel.slice(0, 1), rect.x + 16, rect.y + 13, 18, 9, '700', 8);
-
-      drawModuleGlyph(ctx, offer.kind, offer.tier, rect.x + rect.width / 2, rect.y + 30, 14, {
+      // Portrait compact card layout: clean big turret glyph + name + short role + gold price (zero badge clutter!)
+      drawModuleGlyph(ctx, offer.kind, offer.tier, rect.x + rect.width / 2, rect.y + 27, 16, {
         elapsedMs: this.state.elapsedMs,
         alpha: affordable ? 1 : 0.45,
         showPips: false,
@@ -2289,24 +2909,26 @@ export class HexCoreApp {
       ctx.fillStyle = affordable ? COLORS.textPrimary : COLORS.textMuted;
       drawFittedText(
         ctx,
-        canMerge ? `${def.shortName} ★合体` : `${def.shortName}${offer.tier > 1 ? ` L${offer.tier}` : ''}`,
+        canMerge
+          ? `${modLoc.shortName} ${t(loc, 'badgeMergeShort')}`
+          : `${modLoc.shortName}${offer.tier > 1 ? ` L${offer.tier}` : ''}`,
         rect.x + rect.width / 2,
         rect.y + rect.height - 39,
         rect.width - 8,
-        11,
+        12,
         '700',
-        9,
+        8,
       );
       ctx.fillStyle = canMerge ? COLORS.amber : def.color;
       drawFittedText(
         ctx,
-        def.roleTag,
+        modLoc.roleTag,
         rect.x + rect.width / 2,
         rect.y + rect.height - 25,
         rect.width - 8,
-        9,
+        10,
         '600',
-        8,
+        7,
       );
       ctx.fillStyle = affordable ? COLORS.gold : COLORS.coral;
       drawFittedText(
@@ -2315,28 +2937,30 @@ export class HexCoreApp {
         rect.x + rect.width / 2,
         rect.y + rect.height - 11,
         rect.width - 10,
-        11,
+        12,
         '700',
         9,
       );
     }
 
-    // Lock mini badge
-    fillRoundedRect(ctx, lockRect, 5, offer.locked ? COLORS.amber : 'rgba(8, 13, 26, 0.72)');
-    strokeRoundedRect(ctx, lockRect, 5, offer.locked ? COLORS.amber : COLORS.border, 1);
-    ctx.fillStyle = offer.locked ? '#080D1A' : COLORS.textMuted;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    drawFittedText(
-      ctx,
-      offer.locked ? '锁' : '留',
-      lockRect.x + lockRect.width / 2,
-      lockRect.y + lockRect.height / 2,
-      lockRect.width - 4,
-      10,
-      '700',
-      8,
-    );
+    // Lock mini badge (hidden during onboarding so beginners aren't confused!)
+    if (!isGuiding) {
+      fillRoundedRect(ctx, lockRect, 6, offer.locked ? COLORS.amber : 'rgba(12, 20, 43, 0.7)');
+      strokeRoundedRect(ctx, lockRect, 6, offer.locked ? COLORS.amber : COLORS.border, 1);
+      ctx.fillStyle = offer.locked ? '#140B02' : COLORS.textMuted;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      drawFittedText(
+        ctx,
+        offer.locked ? t(loc, 'shopLock') : t(loc, 'shopKeep'),
+        lockRect.x + lockRect.width / 2,
+        lockRect.y + lockRect.height / 2,
+        lockRect.width - 4,
+        10,
+        '700',
+        7,
+      );
+    }
 
     ctx.restore();
   }
@@ -2347,58 +2971,68 @@ export class HexCoreApp {
   ): void {
     const bar = this.layout.contextBar;
     if (!bar) return;
+    const loc = this.prefs.locale;
+    const pCount = Object.values(this.state.activeProtocols).reduce((a, b) => a + b, 0);
+    const canSell = this.selection.type === 'cell';
 
-    drawCanvasPanel(ctx, bar, { fill: COLORS.panel, border: COLORS.border, radius: 10 });
+    drawCanvasPanel(ctx, bar, { fill: COLORS.panel, border: COLORS.border, radius: 11 });
 
     ctx.save();
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     const midY = bar.y + bar.height / 2;
-    const textMaxW = Math.max(80, (this.layout.protocolToggleBtn?.x ?? this.layout.sellBtn.x) - bar.x - 16);
+    const rightBound =
+      pCount > 0 && this.layout.protocolToggleBtn
+        ? this.layout.protocolToggleBtn.x
+        : canSell
+          ? this.layout.sellBtn.x
+          : bar.x + bar.width;
+    const textMaxW = Math.max(80, rightBound - bar.x - 18);
 
-    let summary = `DPS ${synergies.totalEstimatedDps} • 积分 ${this.state.score}`;
+    let summary = t(loc, 'ctxSummary', { dps: synergies.totalEstimatedDps, score: this.state.score });
     let color = COLORS.textPrimary;
 
     if (this.selection.type === 'cell') {
       const cell = getCell(this.state.grid, this.selection.col, this.selection.row);
       if (cell?.module) {
         const def = MODULE_CATALOG[cell.module.kind];
+        const modLoc = getLocalizedModule(cell.module.kind, loc);
         const st = synergies.statsByCell.get(cellIndex(cell.col, cell.row));
-        summary = `${def.shortName} LV.${cell.module.tier} ${st?.estimatedDps ? `DPS:${st.estimatedDps}` : def.roleTag}`;
+        summary = `${modLoc.shortName} LV.${cell.module.tier} • ${st?.estimatedDps ? `${t(loc, 'topDps', { dps: st.estimatedDps })}` : modLoc.roleTag}`;
         color = def.color;
       }
     } else if (this.selection.type === 'shop') {
       const offerId = this.selection.offerId;
       const offer = this.state.shop.find((o) => o.offerId === offerId);
       if (offer) {
-        const def = MODULE_CATALOG[offer.kind];
-        summary = `已选 ${def.name}：点击棋盘空格/同名合体`;
+        const modLoc = getLocalizedModule(offer.kind, loc);
+        summary = t(loc, 'ctxSelectedShop', { name: modLoc.name });
         color = COLORS.cyan;
       }
     }
 
     ctx.fillStyle = color;
-    drawFittedText(ctx, summary, bar.x + 10, midY, textMaxW, 11, '700', 9);
+    drawFittedText(ctx, summary, bar.x + 12, midY, textMaxW, 11, '700', 8);
 
-    // Protocols toggle pill
-    if (this.layout.protocolToggleBtn) {
-      const pCount = Object.values(this.state.activeProtocols).reduce((a, b) => a + b, 0);
+    // Protocols toggle pill: ONLY visible once player actually owns at least 1 upgrade!
+    if (pCount > 0 && this.layout.protocolToggleBtn) {
       const pr = this.layout.protocolToggleBtn;
-      fillRoundedRect(ctx, pr, 7, COLORS.surface);
-      strokeRoundedRect(ctx, pr, 7, COLORS.violet, 1.2);
+      fillRoundedRect(ctx, pr, 8, COLORS.surface);
+      strokeRoundedRect(ctx, pr, 8, COLORS.violet, 1.2);
       ctx.fillStyle = COLORS.violet;
       ctx.textAlign = 'center';
-      drawFittedText(ctx, `协议(${pCount})`, pr.x + pr.width / 2, pr.y + pr.height / 2, pr.width - 6, 10, '700', 9);
+      drawFittedText(ctx, t(loc, 'btnProtocolsShort', { n: pCount }), pr.x + pr.width / 2, pr.y + pr.height / 2, pr.width - 6, 10, '700', 8);
     }
 
-    // Sell pill
-    const canSell = this.selection.type === 'cell';
-    const sr = this.layout.sellBtn;
-    fillRoundedRect(ctx, sr, 7, canSell ? 'rgba(251, 113, 133, 0.25)' : COLORS.surface);
-    strokeRoundedRect(ctx, sr, 7, canSell ? COLORS.coral : COLORS.border, 1.2);
-    ctx.fillStyle = canSell ? COLORS.coral : COLORS.textMuted;
-    ctx.textAlign = 'center';
-    drawFittedText(ctx, '出售', sr.x + sr.width / 2, sr.y + sr.height / 2, sr.width - 6, 11, '700', 9);
+    // Sell pill: ONLY visible when a placed module is actually selected!
+    if (canSell) {
+      const sr = this.layout.sellBtn;
+      fillRoundedRect(ctx, sr, 8, 'rgba(251, 113, 133, 0.25)');
+      strokeRoundedRect(ctx, sr, 8, COLORS.coral, 1.3);
+      ctx.fillStyle = COLORS.coral;
+      ctx.textAlign = 'center';
+      drawFittedText(ctx, t(loc, 'btnSellShort'), sr.x + sr.width / 2, sr.y + sr.height / 2, sr.width - 6, 11, '700', 8);
+    }
 
     ctx.restore();
   }
@@ -2406,44 +3040,64 @@ export class HexCoreApp {
   private renderMobileBottomDock(ctx: Canvas2DContextLike): void {
     const dock = this.layout.bottomDock;
     if (!dock) return;
+    const loc = this.prefs.locale;
+    const isEarlyGuide = this.state.phase === 'prep' && this.state.onboardingStep < 2;
 
-    drawCanvasPanel(ctx, dock, { fill: COLORS.panel, border: COLORS.border, radius: 14 });
+    drawCanvasPanel(ctx, dock, { fill: COLORS.panel, border: COLORS.border, radius: 16 });
     for (let i = 0; i < 3; i += 1) {
       this.renderShopCard(ctx, i, true);
     }
 
+    ctx.save();
+    if (isEarlyGuide) ctx.globalAlpha = 0.26;
     const rerollCost = getRerollCost(this.state.rerollsThisWave);
     drawCanvasButton(
       ctx,
       {
         id: 'm-reroll',
-        label: rerollCost === 0 ? '免费刷新' : `刷新⚡${rerollCost}`,
+        label:
+          rerollCost === 0
+            ? t(loc, 'btnRerollFreeShort')
+            : t(loc, 'btnRerollCostShort', { cost: rerollCost }),
         rect: this.layout.rerollBtn,
         accent: COLORS.amber,
+        variant: 'secondary',
       },
       { hovered: false, pressed: false },
     );
 
-    drawCanvasButton(
-      ctx,
-      {
-        id: 'm-start',
-        label: this.state.phase === 'prep' ? `启动第${this.state.wave}波` : '激战中...',
-        rect: this.layout.startWaveBtn,
-        accent: this.state.phase === 'prep' ? COLORS.cyan : COLORS.emerald,
-      },
-      { hovered: false, pressed: false },
-    );
-
+    const mobileExpandLabel =
+      COMPILE_ALLOW_ADS && this.state.isAdEnabled
+        ? (this.host.getAdLabel?.('expand', this.state.highVoltageUsesLeft, loc) ??
+          t(loc, 'btnExpandShort', { n: this.state.highVoltageUsesLeft }))
+        : t(loc, 'btnExpandShort', { n: this.state.highVoltageUsesLeft });
     drawCanvasButton(
       ctx,
       {
         id: 'm-expand',
-        label: `扩2格(${this.state.highVoltageUsesLeft})`,
+        label: mobileExpandLabel,
         rect: this.layout.expandContractBtn,
         accent: this.state.highVoltageUsesLeft > 0 ? COLORS.violet : COLORS.border,
+        variant: 'secondary',
       },
       { hovered: false, pressed: false },
+    );
+    ctx.restore();
+
+    const isPrep = this.state.phase === 'prep';
+    drawCanvasButton(
+      ctx,
+      {
+        id: 'm-start',
+        label: isPrep
+          ? t(loc, 'btnStartWaveShort', { w: this.state.wave })
+          : t(loc, 'btnInCombatShort'),
+        rect: this.layout.startWaveBtn,
+        accent: isPrep ? COLORS.cyan : COLORS.emerald,
+        glow: isPrep && !isEarlyGuide,
+        variant: isPrep ? 'primary' : 'secondary',
+      },
+      { hovered: false, pressed: false, pulse: 0.5 + 0.5 * Math.sin(this.state.elapsedMs * 0.006) },
     );
   }
 
@@ -2561,6 +3215,7 @@ export class HexCoreApp {
     }
 
     const { arenaRect } = this.layout;
+    const loc = this.prefs.locale;
     const pulse = 0.55 + 0.45 * Math.sin(this.state.elapsedMs * 0.008);
     const step = this.state.onboardingStep;
 
@@ -2570,8 +3225,9 @@ export class HexCoreApp {
     ctx.save();
 
     if (step === 0) {
-      const shopDir = this.layout.mode === 'landscape' ? '右侧' : '下方';
-      stepTitle = `① 教程 1/3：点或拖${shopDir}【激光塔】到场上【激光L1】→ 合体变强！`;
+      const shopDir =
+        this.layout.mode === 'landscape' ? t(loc, 'guideDirRight') : t(loc, 'guideDirBottom');
+      stepTitle = t(loc, 'guideStep1', { dir: shopDir });
       const laserIdx = this.state.shop.findIndex((o) => !o.purchased && o.kind === 'laser');
       const laserCell = this.state.grid.find((c) => c.module?.kind === 'laser');
       if (laserIdx >= 0 && laserCell) {
@@ -2596,7 +3252,7 @@ export class HexCoreApp {
         drawGuideArrow(ctx, startX, startY, endX, endY, COLORS.amber, this.state.elapsedMs);
       }
     } else if (step === 1) {
-      stepTitle = '② 教程 2/3：把【折射棱镜(辅助)】放到激光塔旁空位 → 激光变双道！';
+      stepTitle = t(loc, 'guideStep2');
       const prismIdx = this.state.shop.findIndex((o) => !o.purchased && o.kind === 'prism');
       const adjEmpty = this.getOnboardingStep1TargetCell();
       if (prismIdx >= 0 && adjEmpty) {
@@ -2615,7 +3271,7 @@ export class HexCoreApp {
         ctx.textBaseline = 'middle';
         drawFittedText(
           ctx,
-          '放这里!',
+          t(loc, 'hintPutHere'),
           targetRect.x + targetRect.width / 2,
           targetRect.y + targetRect.height / 2,
           targetRect.width - 8,
@@ -2641,7 +3297,7 @@ export class HexCoreApp {
       }
     } else if (step === 2) {
       accent = COLORS.cyan;
-      stepTitle = `③ 教程 3/3：连线已通（DPS ${totalDps}）！点击【启动第1波】自动开战！`;
+      stepTitle = t(loc, 'guideStep3', { dps: totalDps });
       const btn = this.layout.startWaveBtn;
       strokeRoundedRect(
         ctx,
@@ -2685,7 +3341,7 @@ export class HexCoreApp {
       ctx.fillStyle = COLORS.textPrimary;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      drawFittedText(ctx, stepTitle, bx + 12, by + bh / 2, bw - 68, 12, '700', 9);
+      drawFittedText(ctx, stepTitle, bx + 12, by + bh / 2, bw - 68, 12, '700', 8);
 
       const skipRect = this.getOnboardingSkipRect();
       if (skipRect) {
@@ -2693,7 +3349,7 @@ export class HexCoreApp {
         strokeRoundedRect(ctx, skipRect, 6, COLORS.border, 1);
         ctx.fillStyle = COLORS.textMuted;
         ctx.textAlign = 'center';
-        drawFittedText(ctx, '跳过', skipRect.x + skipRect.width / 2, skipRect.y + skipRect.height / 2, 34, 10, '600', 8);
+        drawFittedText(ctx, t(loc, 'guideSkip'), skipRect.x + skipRect.width / 2, skipRect.y + skipRect.height / 2, 36, 10, '600', 7);
       }
     }
 
@@ -2702,6 +3358,7 @@ export class HexCoreApp {
 
   private renderMobileProtocolsModal(ctx: Canvas2DContextLike): void {
     const { width, height } = this.viewport;
+    const loc = this.prefs.locale;
     ctx.save();
     ctx.fillStyle = 'rgba(4, 8, 18, 0.8)';
     ctx.fillRect(0, 0, width, height);
@@ -2715,25 +3372,26 @@ export class HexCoreApp {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     ctx.fillStyle = COLORS.textPrimary;
-    drawFittedText(ctx, '已激活过载协议（点击任意处关闭）', mx + mw / 2, my + 16, mw - 24, 14, '700', 11);
+    drawFittedText(ctx, t(loc, 'mobileProtocolsHeader'), mx + mw / 2, my + 16, mw - 24, 14, '700', 10);
 
     const entries = Object.entries(this.state.activeProtocols);
     let y = my + 48;
     ctx.textAlign = 'left';
     if (entries.length === 0) {
       ctx.fillStyle = COLORS.textMuted;
-      drawFittedText(ctx, '尚未获取协议，完成第 1 波后可三选一。', mx + 18, y, mw - 36, 12, '400', 10);
+      drawFittedText(ctx, t(loc, 'mobileProtocolsEmpty'), mx + 18, y, mw - 36, 12, '400', 9);
     } else {
       for (const [pid, stacks] of entries) {
         if (y > my + mh - 42) break;
         const pdef = getProtocolById(pid);
         if (!pdef) continue;
+        const pLoc = getLocalizedProtocol(pid, loc);
         fillRoundedRect(ctx, { x: mx + 14, y, width: mw - 28, height: 42 }, 8, COLORS.surface);
         strokeRoundedRect(ctx, { x: mx + 14, y, width: mw - 28, height: 42 }, 8, pdef.accent, 1);
         ctx.fillStyle = pdef.accent;
-        drawFittedText(ctx, `${pdef.name}${stacks > 1 ? ` ×${stacks}` : ''}`, mx + 24, y + 6, mw - 48, 12, '700', 10);
+        drawFittedText(ctx, `${pLoc.name}${stacks > 1 ? ` ×${stacks}` : ''}`, mx + 24, y + 6, mw - 48, 12, '700', 9);
         ctx.fillStyle = COLORS.textMuted;
-        drawFittedText(ctx, pdef.description, mx + 24, y + 23, mw - 48, 10, '400', 8);
+        drawFittedText(ctx, pLoc.description, mx + 24, y + 23, mw - 48, 10, '400', 8);
         y += 48;
       }
     }
@@ -2742,76 +3400,105 @@ export class HexCoreApp {
 
   private renderDraftOverlay(ctx: Canvas2DContextLike): void {
     const { width, height } = this.viewport;
+    const loc = this.prefs.locale;
+    const anim = clamp(this.draftAnimMs / 300, 0, 1);
     ctx.save();
-    ctx.fillStyle = 'rgba(4, 8, 18, 0.84)';
+    ctx.fillStyle = `rgba(4, 8, 18, ${(0.84 * easeOutCubic(anim)).toFixed(2)})`;
     ctx.fillRect(0, 0, width, height);
 
     const firstCard = this.layout.draftCardRects[0]!;
+    const isPortrait = this.layout.mode === 'portrait';
+    ctx.globalAlpha = clamp(anim * 1.5, 0, 1);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
     ctx.fillStyle = COLORS.emerald;
     drawFittedText(
       ctx,
-      `第 ${this.state.wave} 波肃清! 选择 1 项过载协议`,
+      t(loc, 'draftTitle', { w: this.state.wave }),
       width / 2,
-      firstCard.y - 26,
+      firstCard.y - (isPortrait ? 14 : 26),
       width - 36,
-      this.layout.mode === 'landscape' ? 24 : 18,
+      isPortrait ? 19 : 24,
       '700',
-      14,
+      13,
     );
-    ctx.fillStyle = COLORS.textMuted;
-    drawFittedText(
-      ctx,
-      '点击卡片或按键盘 [1] [2] [3] 激活强力协同',
-      width / 2,
-      firstCard.y - 8,
-      width - 36,
-      12,
-      '600',
-      10,
-    );
+    if (!isPortrait) {
+      ctx.fillStyle = COLORS.textMuted;
+      drawFittedText(
+        ctx,
+        t(loc, 'draftSubtitle'),
+        width / 2,
+        firstCard.y - 8,
+        width - 36,
+        12,
+        '600',
+        9,
+      );
+    }
 
     for (let i = 0; i < this.layout.draftCardRects.length; i += 1) {
-      const rect = this.layout.draftCardRects[i]!;
+      const baseRect = this.layout.draftCardRects[i]!;
       const pid = this.state.draftChoices[i];
       const pdef = pid ? getProtocolById(pid) : undefined;
-      if (!pdef) continue;
+      if (!pdef || !pid) continue;
+      const pLoc = getLocalizedProtocol(pid, loc);
 
-      const hovered = pointInRect(this.pointerX, this.pointerY, rect);
-      fillRoundedRect(ctx, rect, 14, hovered ? '#1D2E4D' : COLORS.panel);
-      strokeRoundedRect(ctx, rect, 14, hovered ? pdef.accent : COLORS.border, hovered ? 2.4 : 1.5);
+      const cardAnim = clamp((this.draftAnimMs - i * 45) / 220, 0, 1);
+      const slideY = (1 - easeOutBack(cardAnim)) * 18;
+      const hovered = pointInRect(this.pointerX, this.pointerY, baseRect);
+      const liftY = hovered ? (this.pointerDown ? 1 : -3) : 0;
+      const rect: Rect = {
+        x: baseRect.x,
+        y: baseRect.y + slideY + liftY,
+        width: baseRect.width,
+        height: baseRect.height,
+      };
 
+      ctx.save();
+      ctx.globalAlpha = clamp(cardAnim * 1.4, 0, 1);
+      fillRoundedRect(ctx, rect, 16, hovered ? '#243963' : COLORS.panel);
+      strokeRoundedRect(ctx, rect, 16, hovered ? pdef.accent : COLORS.border, hovered ? 2.4 : 1.5);
+
+      const isCompactCard = rect.height < 110;
       // Top accent strip
-      fillRoundedRect(ctx, { x: rect.x + 12, y: rect.y + 10, width: 58, height: 22 }, 6, pdef.accent);
-      ctx.fillStyle = '#080D1A';
+      fillRoundedRect(ctx, { x: rect.x + 12, y: rect.y + (isCompactCard ? 8 : 10), width: 64, height: isCompactCard ? 19 : 22 }, 7, pdef.accent);
+      ctx.fillStyle = '#061526';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      drawFittedText(ctx, pdef.tag, rect.x + 41, rect.y + 21, 50, 11, '700', 9);
+      drawFittedText(ctx, pLoc.tag, rect.x + 44, rect.y + (isCompactCard ? 17.5 : 21), 58, 10, '700', 7);
 
-      ctx.fillStyle = COLORS.textMuted;
-      ctx.textAlign = 'right';
-      drawFittedText(ctx, `[${i + 1}]`, rect.x + rect.width - 14, rect.y + 21, 30, 12, '700', 10);
+      // Hide desktop [1][2][3] shortcut hints on mobile touchscreens!
+      if (!isPortrait) {
+        ctx.fillStyle = COLORS.textMuted;
+        ctx.textAlign = 'right';
+        drawFittedText(ctx, `[${i + 1}]`, rect.x + rect.width - 14, rect.y + (isCompactCard ? 17.5 : 21), 30, 12, '700', 10);
+      }
 
       ctx.textAlign = 'left';
       ctx.fillStyle = COLORS.textPrimary;
-      drawFittedText(ctx, pdef.name, rect.x + 14, rect.y + 52, rect.width - 28, 17, '700', 13);
+      drawFittedText(ctx, pLoc.name, rect.x + 14, rect.y + (isCompactCard ? 41 : 52), rect.width - 28, isCompactCard ? 15 : 17, '700', 11);
 
       // Pixel-width-aware clean text wrapping (zero orphan punctuation)
       ctx.fillStyle = COLORS.textMuted;
-      const wrapped = wrapCanvasText(ctx, pdef.description, rect.width - 28, 12, '400');
+      const wrapped = wrapCanvasText(ctx, pLoc.description, rect.width - 28, isCompactCard ? 11 : 12, '400');
       const maxLines = rect.height > 140 ? 4 : 2;
+      const lineStep = isCompactCard ? 16 : 20;
+      const descStart = isCompactCard ? 62 : 82;
       for (let li = 0; li < Math.min(wrapped.length, maxLines); li += 1) {
-        drawFittedText(ctx, wrapped[li]!, rect.x + 14, rect.y + 82 + li * 20, rect.width - 28, 12, '400', 10);
+        drawFittedText(ctx, wrapped[li]!, rect.x + 14, rect.y + descStart + li * lineStep, rect.width - 28, isCompactCard ? 11 : 12, '400', 8);
       }
+      ctx.restore();
     }
 
-    // Overload Take-All Contract (Steam) / Ad Take-All (WeChat)
+    // Overload Take-All Contract (Steam) / Platform Ad Take-All (WeChat via host.getAdLabel)
     if (this.state.overloadContractUsesLeft > 0) {
-      const canUse = this.state.isAdEnabled || this.state.coreMaxHp > 40;
-      const label = this.state.isAdEnabled
-        ? `观看激励视频：3 条协议全都要！(余 ${this.state.overloadContractUsesLeft} 次)`
-        : `过载契约：-25% 最大护盾 → 3 条协议全都要！(余 ${this.state.overloadContractUsesLeft} 次)`;
+      const canUse = (COMPILE_ALLOW_ADS && this.state.isAdEnabled) || this.state.coreMaxHp > 40;
+      const label =
+        COMPILE_ALLOW_ADS && this.state.isAdEnabled
+          ? (this.host.getAdLabel?.('take_all', this.state.overloadContractUsesLeft, loc) ??
+            t(loc, 'draftOverloadBtn', { n: this.state.overloadContractUsesLeft }))
+          : t(loc, 'draftOverloadBtn', { n: this.state.overloadContractUsesLeft });
+      const contractHover = canUse && pointInRect(this.pointerX, this.pointerY, this.layout.draftContractBtn);
       drawCanvasButton(
         ctx,
         {
@@ -2821,8 +3508,8 @@ export class HexCoreApp {
           accent: canUse ? COLORS.coral : COLORS.border,
         },
         {
-          hovered: canUse && pointInRect(this.pointerX, this.pointerY, this.layout.draftContractBtn),
-          pressed: false,
+          hovered: contractHover,
+          pressed: contractHover && this.pointerDown,
         },
       );
     }
@@ -2832,77 +3519,287 @@ export class HexCoreApp {
 
   private renderEndModal(ctx: Canvas2DContextLike): void {
     const { width, height } = this.viewport;
+    const loc = this.prefs.locale;
     const isVictory = this.state.phase === 'victory';
+    const isDemoVictory = isVictory && this.state.edition === 'steam_demo';
+    const isCompactH = height < 690;
+    const anim = clamp(this.endModalAnimMs / 360, 0, 1);
+    const barProgress = easeOutCubic(clamp((this.endModalAnimMs - 80) / 460, 0, 1));
+
+    // Aggregate per-module damage contribution for MVP horizontal bar chart!
+    const dmgByKind = new Map<ModuleKind, { damage: number; maxTier: ModuleTier; count: number }>();
+    for (const c of this.state.grid) {
+      const m = c.module;
+      if (!m || m.totalDamageDealt <= 0) continue;
+      const prev = dmgByKind.get(m.kind);
+      if (prev) {
+        prev.damage += m.totalDamageDealt;
+        if (m.tier > prev.maxTier) prev.maxTier = m.tier;
+        prev.count += 1;
+      } else {
+        dmgByKind.set(m.kind, { damage: m.totalDamageDealt, maxTier: m.tier, count: 1 });
+      }
+    }
+    const mvpRows = Array.from(dmgByKind.entries())
+      .map(([kind, info]) => ({ kind, ...info }))
+      .sort((a, b) => b.damage - a.damage)
+      .slice(0, 4);
+    const mvpTotalDmg = Math.max(1, mvpRows.reduce((a, b) => a + b.damage, 0));
 
     ctx.save();
-    ctx.fillStyle = 'rgba(4, 8, 18, 0.86)';
+    ctx.fillStyle = `rgba(4, 8, 18, ${(0.88 * easeOutCubic(anim)).toFixed(2)})`;
     ctx.fillRect(0, 0, width, height);
 
-    const cardW = Math.min(420, width - 32);
-    const cardX = (width - cardW) / 2;
-    const cardTop = Math.max(24, this.layout.modalPrimaryBtn.y - 180);
-    const cardBottom = this.layout.modalSecondaryBtn.y + this.layout.modalSecondaryBtn.height + 20;
+    const cardW = Math.min(440, width - 24);
+    const cardX = Math.round((width - cardW) / 2);
+    const chartBlockH = mvpRows.length > 0 ? 32 + mvpRows.length * (isCompactH ? 24 : 28) : 0;
+    const demoTeaserH = isDemoVictory ? (isCompactH ? 24 : 28) : 0;
+    const headerBlockH = (isCompactH ? 124 : 144) + demoTeaserH;
+    const desiredTop = this.layout.modalPrimaryBtn.y - headerBlockH - chartBlockH - 14;
+    const cardTop = Math.max(14, desiredTop);
+    const cardBottom = this.layout.modalSecondaryBtn.y + this.layout.modalSecondaryBtn.height + 16;
     const cardH = cardBottom - cardTop;
+
+    const pcx = cardX + cardW / 2;
+    const pcy = cardTop + cardH / 2;
+    const scale = 0.94 + 0.06 * easeOutBack(anim);
+    ctx.translate(pcx, pcy);
+    ctx.scale(scale, scale);
+    ctx.translate(-pcx, -pcy);
+    ctx.globalAlpha = clamp(anim * 1.5, 0, 1);
 
     drawCanvasPanel(
       ctx,
       { x: cardX, y: cardTop, width: cardW, height: cardH },
-      { fill: COLORS.panel, border: isVictory ? COLORS.emerald : COLORS.coral, radius: 16, lineWidth: 2 },
+      {
+        fill: COLORS.panel,
+        border: isDemoVictory ? COLORS.amber : isVictory ? COLORS.emerald : COLORS.coral,
+        radius: 16,
+        lineWidth: 2,
+      },
     );
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = isVictory ? COLORS.emerald : COLORS.coral;
+    ctx.fillStyle = isDemoVictory ? COLORS.amber : isVictory ? COLORS.emerald : COLORS.coral;
     drawFittedText(
       ctx,
-      isVictory ? '核心净化 • 战役通关!' : '护盾击穿 • 矩阵过载失守',
+      isDemoVictory
+        ? t(loc, 'endDemoClearTitle')
+        : isVictory
+          ? t(loc, 'endVictoryTitle')
+          : t(loc, 'endGameOverTitle'),
       width / 2,
-      cardTop + 38,
+      cardTop + (isCompactH ? 26 : 32),
       cardW - 32,
-      24,
+      isCompactH ? 19 : 23,
       '700',
-      16,
+      13,
+    );
+
+    // Run badges row
+    const badges: string[] = [];
+    if (isVictory && !this.state.breakerUsed) badges.push(t(loc, 'endBadgeFlawless'));
+    if (this.state.maxMergeTierReached >= 4) badges.push(t(loc, 'endBadgeMythic'));
+    if (this.state.isDailyChallenge) badges.push(t(loc, 'endBadgeDaily'));
+    badges.push(t(loc, 'endBadgeChips', { n: this.state.chipsEarned }));
+
+    ctx.fillStyle = COLORS.gold;
+    drawFittedText(
+      ctx,
+      badges.join('  •  '),
+      width / 2,
+      cardTop + (isCompactH ? 50 : 60),
+      cardW - 32,
+      12,
+      '700',
+      9,
     );
 
     const lines = [
-      `抵达波次：第 ${this.state.wave} 波${isVictory && !this.state.breakerUsed ? '  ★ 无伤熔断徽章' : ''}`,
-      `最终积分：${this.state.score}  •  击破敌军：${this.state.totalKills}`,
-      `累计伤害：${this.state.totalDamage}  •  获得研究芯片：+${this.state.chipsEarned}`,
+      t(loc, 'endStatWaveKills', { w: this.state.wave, kills: this.state.totalKills }),
+      t(loc, 'endStatScoreDmg', { score: this.state.score, dmg: this.state.totalDamage }),
     ];
 
     ctx.fillStyle = COLORS.textPrimary;
-    let ly = cardTop + 86;
+    let ly = cardTop + (isCompactH ? 76 : 90);
     for (const line of lines) {
-      drawFittedText(ctx, line, width / 2, ly, cardW - 36, 14, '600', 11);
-      ly += 28;
+      drawFittedText(ctx, line, width / 2, ly, cardW - 36, isCompactH ? 12 : 14, '600', 9);
+      ly += isCompactH ? 22 : 26;
     }
 
-    const primaryLabel = isVictory
-      ? '挑战无尽过载模式（Wave 13+）'
-      : this.state.isAdEnabled && !this.state.wechatReviveUsed
-        ? '看激励视频满血复活再战'
-        : '再来一局 [SPACE]';
+    if (isDemoVictory) {
+      fillRoundedRect(
+        ctx,
+        { x: cardX + 16, y: ly - 6, width: cardW - 32, height: isCompactH ? 22 : 24 },
+        6,
+        'rgba(245, 158, 11, 0.14)',
+      );
+      ctx.fillStyle = COLORS.amber;
+      drawFittedText(ctx, t(loc, 'endDemoTeaser'), width / 2, ly + (isCompactH ? 5 : 6), cardW - 44, 10, '700', 8);
+      ly += isCompactH ? 24 : 28;
+    }
 
+    // MVP Per-Module Damage Breakdown Bar Chart
+    if (mvpRows.length > 0) {
+      const chartX = cardX + 16;
+      const chartW = cardW - 32;
+      const chartY = ly + 4;
+      const rowStep = isCompactH ? 24 : 28;
+      const boxH = 26 + mvpRows.length * rowStep;
+
+      fillRoundedRect(ctx, { x: chartX, y: chartY, width: chartW, height: boxH }, 10, '#0B1120');
+      strokeRoundedRect(ctx, { x: chartX, y: chartY, width: chartW, height: boxH }, 10, '#1E293B', 1.1);
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = COLORS.textMuted;
+      drawFittedText(ctx, t(loc, 'endMvpTitle'), chartX + 10, chartY + 13, chartW - 20, 11, '700', 9);
+
+      for (let i = 0; i < mvpRows.length; i += 1) {
+        const row = mvpRows[i]!;
+        const def = MODULE_CATALOG[row.kind];
+        const modLoc = getLocalizedModule(row.kind, loc);
+        const share = row.damage / mvpTotalDmg;
+        const ry = chartY + 26 + i * rowStep;
+        const labelW = 78;
+        const valW = 86;
+        const trackX = chartX + 10 + labelW;
+        const trackW = Math.max(40, chartW - 20 - labelW - valW);
+        const barH = isCompactH ? 12 : 14;
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = def.color;
+        drawFittedText(ctx, `${modLoc.shortName} L${row.maxTier}`, chartX + 10, ry + barH / 2, labelW - 6, 11, '700', 8);
+
+        fillRoundedRect(ctx, { x: trackX, y: ry, width: trackW, height: barH }, 4, '#162238');
+        const fillW = Math.max(4, trackW * share * barProgress);
+        fillRoundedRect(ctx, { x: trackX, y: ry, width: fillW, height: barH }, 4, def.color);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = COLORS.textPrimary;
+        drawFittedText(
+          ctx,
+          `${row.damage} (${Math.round(share * 100)}%)`,
+          chartX + chartW - 10,
+          ry + barH / 2,
+          valW - 6,
+          10,
+          '600',
+          8,
+        );
+      }
+    }
+
+    const primaryLabel = isDemoVictory
+      ? t(loc, 'endBtnWishlist')
+      : isVictory
+        ? t(loc, 'endBtnEndless')
+        : COMPILE_ALLOW_ADS && this.state.isAdEnabled && !this.state.wechatReviveUsed
+          ? (this.host.getAdLabel?.('revive', 1, loc) ?? t(loc, 'endBtnPlayAgain'))
+          : t(loc, 'endBtnPlayAgain');
+
+    const primHover = pointInRect(this.pointerX, this.pointerY, this.layout.modalPrimaryBtn);
     drawCanvasButton(
       ctx,
       {
         id: 'end-primary',
         label: primaryLabel,
         rect: this.layout.modalPrimaryBtn,
-        accent: isVictory ? COLORS.emerald : COLORS.cyan,
+        accent: isDemoVictory ? COLORS.amber : isVictory ? COLORS.emerald : COLORS.cyan,
+        glow: true,
       },
-      { hovered: pointInRect(this.pointerX, this.pointerY, this.layout.modalPrimaryBtn), pressed: false },
+      { hovered: primHover, pressed: primHover && this.pointerDown, pulse: 0.5 + 0.5 * Math.sin(this.state.elapsedMs * 0.006) },
     );
 
+    const secHover = pointInRect(this.pointerX, this.pointerY, this.layout.modalSecondaryBtn);
     drawCanvasButton(
       ctx,
       {
         id: 'end-secondary',
-        label: '返回主页（升级科技树 / 图鉴）',
+        label: t(loc, 'endBtnTitle'),
         rect: this.layout.modalSecondaryBtn,
         accent: COLORS.amber,
       },
-      { hovered: pointInRect(this.pointerX, this.pointerY, this.layout.modalSecondaryBtn), pressed: false },
+      { hovered: secHover, pressed: secHover && this.pointerDown },
+    );
+
+    ctx.restore();
+  }
+
+  private renderRestartConfirmModal(ctx: Canvas2DContextLike): void {
+    const { width, height } = this.viewport;
+    const loc = this.prefs.locale;
+    const panel = this.layout.restartConfirmPanel;
+    const cancelBtn = this.layout.restartConfirmCancelBtn;
+    const okBtn = this.layout.restartConfirmOkBtn;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(4, 8, 18, 0.82)';
+    ctx.fillRect(0, 0, width, height);
+
+    drawCanvasPanel(ctx, panel, {
+      fill: COLORS.panel,
+      border: COLORS.coral,
+      radius: 16,
+      lineWidth: 2,
+    });
+
+    // Prominent warning circular restart emblem + title
+    drawRestartIcon(ctx, panel.x + panel.width / 2, panel.y + 34, 14, COLORS.coral);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = COLORS.textPrimary;
+    drawFittedText(
+      ctx,
+      t(loc, 'restartConfirmTitle'),
+      panel.x + panel.width / 2,
+      panel.y + 68,
+      panel.width - 36,
+      19,
+      '700',
+      14,
+    );
+
+    ctx.fillStyle = COLORS.textMuted;
+    const bodyLines = wrapCanvasText(ctx, t(loc, 'restartConfirmBody'), panel.width - 40, 12, '400');
+    for (let i = 0; i < Math.min(2, bodyLines.length); i += 1) {
+      drawFittedText(
+        ctx,
+        bodyLines[i]!,
+        panel.x + panel.width / 2,
+        panel.y + 94 + i * 18,
+        panel.width - 40,
+        12,
+        '400',
+        10,
+      );
+    }
+
+    const cancelHover = pointInRect(this.pointerX, this.pointerY, cancelBtn);
+    drawCanvasButton(
+      ctx,
+      {
+        id: 'restart-cancel',
+        label: t(loc, 'restartConfirmCancel'),
+        rect: cancelBtn,
+        accent: COLORS.cyan,
+        variant: 'secondary',
+      },
+      { hovered: cancelHover, pressed: cancelHover && this.pointerDown },
+    );
+
+    const okHover = pointInRect(this.pointerX, this.pointerY, okBtn);
+    drawCanvasButton(
+      ctx,
+      {
+        id: 'restart-confirm',
+        label: t(loc, 'restartConfirmOk'),
+        rect: okBtn,
+        accent: COLORS.coral,
+        variant: 'primary',
+      },
+      { hovered: okHover, pressed: okHover && this.pointerDown, pulse: 0.45 },
     );
 
     ctx.restore();

@@ -1,0 +1,21 @@
+{
+  "name": "@my-game/platform-steam",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "dev:full": "STEAM_EDITION=steam_premium vite --port 4174",
+    "dev:demo": "STEAM_EDITION=steam_demo vite --port 4175",
+    "build:full": "STEAM_EDITION=steam_premium vite build --outDir dist-full",
+    "build:demo": "STEAM_EDITION=steam_demo vite build --outDir dist-demo",
+    "verify:zero-ads": "node scripts/verifyZeroAds.mjs",
+    "tauri:dev:full": "tauri dev -c src-tauri/tauri.conf.json",
+    "tauri:build:full": "tauri build -c src-tauri/tauri.conf.json",
+    "tauri:build:demo": "tauri build -c src-tauri/tauri.demo.conf.json"
+  },
+  "dependencies": {
+    "@my-game/core": "*",
+    "@my-game/engine": "*"
+  }
+}
