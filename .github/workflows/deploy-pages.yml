@@ -43,6 +43,12 @@ jobs:
       - name: Build zero-ad relative-path Web Playtest bundle
         run: npm run build:itch
 
+      - name: Archive itch.io ready-to-upload ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hex-core-web-playtest-itch-zip
+          path: packages/platform-web/dist-itch-upload.zip
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 

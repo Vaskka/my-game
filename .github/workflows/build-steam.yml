@@ -4,7 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       steam_app_id:
-        description: "Steam Full AppID (defaults to 480 Spacewar test ID until Steam Direct AppID is issued)"
+        description: "Steam Full Game AppID (keep default 480 Spacewar test ID before paying $100 Steam Direct)"
+        required: false
+        default: "480"
+      steam_demo_app_id:
+        description: "Optional separate Steam Demo AppID (leave 480 until Demo AppID is created in Steamworks)"
         required: false
         default: "480"
       enable_steamworks_sdk:
@@ -58,11 +62,11 @@ jobs:
             edition: demo
             config_path: packages/platform-steam/src-tauri/tauri.demo.conf.json
           - runner: macos-latest
-            os_label: macos-universal
+            os_label: macos-arm64
             edition: full
             config_path: packages/platform-steam/src-tauri/tauri.conf.json
           - runner: macos-latest
-            os_label: macos-universal
+            os_label: macos-arm64
             edition: demo
             config_path: packages/platform-steam/src-tauri/tauri.demo.conf.json
 
@@ -78,8 +82,6 @@ jobs:
 
       - name: Setup Rust stable toolchain
         uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.runner == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
 
       - name: Rust Cargo cache
         uses: Swatinem/rust-cache@v2
@@ -91,7 +93,7 @@ jobs:
 
       - name: Build & verify zero-ad Steam web frontend
         env:
-          VITE_STEAM_APP_ID: ${{ inputs.steam_app_id || '480' }}
+          STEAM_FULL_APP_ID: ${{ inputs.steam_app_id || '480' }}
         run: |
           npm run build:steam:full
           npm run build:steam:demo
@@ -103,12 +105,13 @@ jobs:
       - name: Compile native Steam desktop bundle (${{ matrix.edition }})
         working-directory: packages/platform-steam
         env:
-          STEAM_APP_ID: ${{ inputs.steam_app_id || '480' }}
+          STEAM_FULL_APP_ID: ${{ inputs.steam_app_id || '480' }}
+          STEAM_APP_ID: ${{ matrix.edition == 'demo' && (inputs.steam_demo_app_id || inputs.steam_app_id || '480') || (inputs.steam_app_id || '480') }}
         run: |
           if [ "${{ inputs.enable_steamworks_sdk }}" = "true" ]; then
-            npx tauri build -c ${{ matrix.edition == 'demo' && 'src-tauri/tauri.demo.conf.json' || 'src-tauri/tauri.conf.json' }} -- --features steamworks
+            npx tauri build --ci -c ${{ matrix.edition == 'demo' && 'src-tauri/tauri.demo.conf.json' || 'src-tauri/tauri.conf.json' }} -- --features steamworks
           else
-            npx tauri build -c ${{ matrix.edition == 'demo' && 'src-tauri/tauri.demo.conf.json' || 'src-tauri/tauri.conf.json' }}
+            npx tauri build --ci -c ${{ matrix.edition == 'demo' && 'src-tauri/tauri.demo.conf.json' || 'src-tauri/tauri.conf.json' }}
           fi
 
       - name: Upload Steam desktop binaries & installers

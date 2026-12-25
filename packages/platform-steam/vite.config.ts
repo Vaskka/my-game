@@ -6,11 +6,12 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '../..');
 
 const edition = process.env.STEAM_EDITION === 'steam_demo' ? 'steam_demo' : 'steam_premium';
-// Placeholder Steam AppID (replace with assigned Steamworks AppIDs after Steam Direct setup)
+// Target Full-Game Steam Store AppID for Demo wishlist CTA (defaults to Valve's 480 Spacewar test AppID)
 const steamAppId =
-  edition === 'steam_demo'
-    ? (process.env.STEAM_DEMO_APP_ID ?? '480')
-    : (process.env.STEAM_FULL_APP_ID ?? '480');
+  process.env.STEAM_FULL_APP_ID ||
+  process.env.VITE_STEAM_APP_ID ||
+  process.env.STEAM_APP_ID ||
+  '480';
 
 export default defineConfig({
   root: __dirname,
