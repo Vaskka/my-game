@@ -10,6 +10,7 @@
   "scripts": {
     "dev": "vite --port 4173 --strictPort",
     "build": "vite build",
+    "build:itch": "node scripts/buildItch.mjs",
     "preview": "vite preview --port 4174 --strictPort",
     "typecheck": "tsc -p tsconfig.json",
     "e2e:smoke": "node e2e/smoke.mjs",

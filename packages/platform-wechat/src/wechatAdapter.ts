@@ -16,18 +16,26 @@ import type {
 } from '@my-game/core';
 import type { WxCanvas, WxRewardedVideoAd, WxTouchEvent, WxWebAudioContextLike } from './wxTypes.js';
 
+declare const __HEX_ALLOW_ADS__: boolean;
+
 export interface WechatAdUnitConfig {
   readonly expand_grid: string;
   readonly take_all_protocols: string;
   readonly revive_core: string;
 }
 
-const DEFAULT_AD_UNITS: WechatAdUnitConfig = {
-  // Replace with real WeChat MP Ad Unit IDs after passing 1,000 UV traffic-owner review
-  expand_grid: 'adunit-placeholder-expand-grid',
-  take_all_protocols: 'adunit-placeholder-take-all',
-  revive_core: 'adunit-placeholder-revive-core',
-};
+function getDefaultAdUnits(): WechatAdUnitConfig {
+  if (__HEX_ALLOW_ADS__) {
+    // Replace with real WeChat MP Ad Unit IDs after passing Traffic-Owner review,
+    // then build with `npm run build:wechat:ads` (WECHAT_ENABLE_ADS=true).
+    return {
+      expand_grid: 'adunit-placeholder-expand-grid',
+      take_all_protocols: 'adunit-placeholder-take-all',
+      revive_core: 'adunit-placeholder-revive-core',
+    };
+  }
+  return { expand_grid: '', take_all_protocols: '', revive_core: '' };
+}
 
 const MAX_REWARDED_ADS_PER_SESSION = 12;
 
@@ -52,7 +60,8 @@ const ARP_SEQ_BOSS = [
  */
 export class WechatPlatformAdapter implements IPlatformHost {
   public readonly edition: EditionType = 'wechat_iaa';
-  public readonly isAdEnabled = true;
+  public readonly isAdEnabled: boolean = __HEX_ALLOW_ADS__;
+  public readonly supportsSaveSlots = false;
 
   private readonly canvas: WxCanvas;
   private readonly adUnits: WechatAdUnitConfig;
@@ -78,11 +87,15 @@ export class WechatPlatformAdapter implements IPlatformHost {
     if (typeof wx === 'undefined') {
       throw new Error('WechatPlatformAdapter requires the WeChat Mini-Game global `wx` runtime.');
     }
-    this.adUnits = { ...DEFAULT_AD_UNITS, ...adUnits };
+    this.adUnits = __HEX_ALLOW_ADS__
+      ? { ...getDefaultAdUnits(), ...adUnits }
+      : { expand_grid: '', take_all_protocols: '', revive_core: '' };
     this.canvas = wx.createCanvas();
     this.setupShareHandlers();
     this.setupLifecycleHandlers();
-    this.preloadRewardedAds();
+    if (__HEX_ALLOW_ADS__) {
+      this.preloadRewardedAds();
+    }
   }
 
   public getCanvas(): CanvasLike {
@@ -138,126 +151,148 @@ export class WechatPlatformAdapter implements IPlatformHost {
     }
   }
 
-  public getAdLabel(placement: AdPlacementKind, usesLeft: number, locale: LocaleCode): string {
-    if (placement === 'expand') {
-      switch (locale) {
-        case 'zh-TW':
-          return `看廣告擴2格 (${usesLeft})`;
-        case 'en':
-          return `Watch Ad +2 Tiles (${usesLeft})`;
-        case 'ja':
-          return `広告視聴 +2マス (${usesLeft})`;
-        case 'ko':
-          return `광고 보고 +2칸 (${usesLeft})`;
-        default:
-          return `看广告扩2格 (${usesLeft})`;
-      }
-    }
-    if (placement === 'take_all') {
-      switch (locale) {
-        case 'zh-TW':
-          return `觀看激勵影片：3 條協議全都要！(餘 ${usesLeft} 次)`;
-        case 'en':
-          return `Watch Rewarded Video: Take All 3! (${usesLeft} left)`;
-        case 'ja':
-          return `広告視聴：3種すべて獲得！(残 ${usesLeft})`;
-        case 'ko':
-          return `리워드 광고: 3개 모두 획득! (${usesLeft}회)`;
-        default:
-          return `观看激励视频：3 条协议全都要！(余 ${usesLeft} 次)`;
-      }
-    }
+  public getEditionLabel(locale: LocaleCode): string {
     switch (locale) {
       case 'zh-TW':
-        return '看激勵影片滿血復活再戰';
+        return '微信小遊戲版';
       case 'en':
-        return 'Watch Video: Full Core Revive';
+        return 'WeChat Mini-Game';
       case 'ja':
-        return '広告視聴でコア全回復リトライ';
+        return 'WeChat ミニゲーム版';
       case 'ko':
-        return '광고 보고 실드 100% 부활';
+        return 'WeChat 미니게임';
       default:
-        return '看激励视频满血复活再战';
+        return '微信小游戏版';
     }
   }
 
+  public getAdLabel(placement: AdPlacementKind, usesLeft: number, locale: LocaleCode): string {
+    if (__HEX_ALLOW_ADS__) {
+      if (placement === 'expand') {
+        switch (locale) {
+          case 'zh-TW':
+            return `看廣告擴2格 (${usesLeft})`;
+          case 'en':
+            return `Watch Ad +2 Tiles (${usesLeft})`;
+          case 'ja':
+            return `広告視聴 +2マス (${usesLeft})`;
+          case 'ko':
+            return `광고 보고 +2칸 (${usesLeft})`;
+          default:
+            return `看广告扩2格 (${usesLeft})`;
+        }
+      }
+      if (placement === 'take_all') {
+        switch (locale) {
+          case 'zh-TW':
+            return `觀看激勵影片：3 條協議全都要！(餘 ${usesLeft} 次)`;
+          case 'en':
+            return `Watch Rewarded Video: Take All 3! (${usesLeft} left)`;
+          case 'ja':
+            return `広告視聴：3種すべて獲得！(残 ${usesLeft})`;
+          case 'ko':
+            return `리워드 광고: 3개 모두 획득! (${usesLeft}회)`;
+          default:
+            return `观看激励视频：3 条协议全都要！(余 ${usesLeft} 次)`;
+        }
+      }
+      switch (locale) {
+        case 'zh-TW':
+          return '看激勵影片滿血復活再戰';
+        case 'en':
+          return 'Watch Video: Full Core Revive';
+        case 'ja':
+          return '広告視聴でコア全回復リトライ';
+        case 'ko':
+          return '광고 보고 실드 100% 부활';
+        default:
+          return '看激励视频满血复活再战';
+      }
+    }
+    return '';
+  }
+
   public async showRewardedAd(placementId: string): Promise<RewardedAdResult> {
-    if (this.adInFlight) {
-      return { completed: false, reason: 'ad_already_in_flight' };
-    }
-    if (this.sessionAdCount >= MAX_REWARDED_ADS_PER_SESSION) {
-      return { completed: false, reason: 'session_cap_reached' };
-    }
-
-    const adUnitId = this.resolveAdUnitId(placementId);
-    const envVersion = wx?.getAccountInfoSync?.().miniProgram?.envVersion ?? 'develop';
-
-    // In DevTools / develop preview with placeholder ad units, simulate a clean reward so testing works immediately
-    if (adUnitId.startsWith('adunit-placeholder-') && envVersion !== 'release') {
-      this.sessionAdCount += 1;
-      return { completed: true, reason: 'dev_placeholder_grant' };
-    }
-
-    if (!wx?.createRewardedVideoAd) {
-      return { completed: false, reason: 'sdk_unsupported' };
-    }
-
-    this.adInFlight = true;
-    const prevPaused = this.bgmPausedByLifecycle;
-    this.bgmPausedByLifecycle = true;
-    this.syncBgmScheduler();
-
-    try {
-      let ad = this.adCache.get(adUnitId);
-      if (!ad) {
-        ad = wx.createRewardedVideoAd({ adUnitId });
-        this.adCache.set(adUnitId, ad);
+    if (!__HEX_ALLOW_ADS__) {
+      return { completed: false, reason: 'ads_disabled' };
+    } else {
+      if (this.adInFlight) {
+        return { completed: false, reason: 'ad_already_in_flight' };
+      }
+      if (this.sessionAdCount >= MAX_REWARDED_ADS_PER_SESSION) {
+        return { completed: false, reason: 'session_cap_reached' };
       }
 
-      const result = await new Promise<RewardedAdResult>((resolve) => {
-        let settled = false;
-        const finish = (res: RewardedAdResult): void => {
-          if (settled) return;
-          settled = true;
-          ad!.offClose?.(onClose);
-          ad!.offError?.(onError);
-          resolve(res);
-        };
+      const adUnitId = this.resolveAdUnitId(placementId);
+      const envVersion = wx?.getAccountInfoSync?.().miniProgram?.envVersion ?? 'develop';
 
-        const onClose = (res?: { readonly isEnded?: boolean }): void => {
-          const completed = res === undefined ? true : Boolean(res.isEnded);
-          if (completed) {
-            this.sessionAdCount += 1;
-          }
-          finish({
-            completed,
-            reason: completed ? 'rewarded_completed' : 'user_closed_early',
-          });
-        };
+      // In DevTools / develop preview with placeholder ad units, simulate a clean reward so testing works immediately
+      if (adUnitId.startsWith('adunit-placeholder-') && envVersion !== 'release') {
+        this.sessionAdCount += 1;
+        return { completed: true, reason: 'dev_placeholder_grant' };
+      }
 
-        const onError = (err: { readonly errCode?: number; readonly errMsg?: string }): void => {
-          finish({
-            completed: false,
-            reason: err.errMsg ? `ad_error_${err.errCode ?? 0}:${err.errMsg}` : 'ad_load_failed',
-          });
-        };
+      if (!wx?.createRewardedVideoAd) {
+        return { completed: false, reason: 'sdk_unsupported' };
+      }
 
-        ad!.onClose(onClose);
-        ad!.onError(onError);
-
-        ad!.show().catch(() => {
-          ad!
-            .load()
-            .then(() => ad!.show())
-            .catch(() => finish({ completed: false, reason: 'ad_show_failed' }));
-        });
-      });
-
-      return result;
-    } finally {
-      this.adInFlight = false;
-      this.bgmPausedByLifecycle = prevPaused;
+      this.adInFlight = true;
+      const prevPaused = this.bgmPausedByLifecycle;
+      this.bgmPausedByLifecycle = true;
       this.syncBgmScheduler();
+
+      try {
+        let ad = this.adCache.get(adUnitId);
+        if (!ad) {
+          ad = wx.createRewardedVideoAd({ adUnitId });
+          this.adCache.set(adUnitId, ad);
+        }
+
+        const result = await new Promise<RewardedAdResult>((resolve) => {
+          let settled = false;
+          const finish = (res: RewardedAdResult): void => {
+            if (settled) return;
+            settled = true;
+            ad!.offClose?.(onClose);
+            ad!.offError?.(onError);
+            resolve(res);
+          };
+
+          const onClose = (res?: { readonly isEnded?: boolean }): void => {
+            const completed = res === undefined ? true : Boolean(res.isEnded);
+            if (completed) {
+              this.sessionAdCount += 1;
+            }
+            finish({
+              completed,
+              reason: completed ? 'rewarded_completed' : 'user_closed_early',
+            });
+          };
+
+          const onError = (err: { readonly errCode?: number; readonly errMsg?: string }): void => {
+            finish({
+              completed: false,
+              reason: err.errMsg ? `ad_error_${err.errCode ?? 0}:${err.errMsg}` : 'ad_load_failed',
+            });
+          };
+
+          ad!.onClose(onClose);
+          ad!.onError(onError);
+
+          ad!.show().catch(() => {
+            ad!
+              .load()
+              .then(() => ad!.show())
+              .catch(() => finish({ completed: false, reason: 'ad_show_failed' }));
+          });
+        });
+
+        return result;
+      } finally {
+        this.adInFlight = false;
+        this.bgmPausedByLifecycle = prevPaused;
+        this.syncBgmScheduler();
+      }
     }
   }
 
@@ -433,22 +468,27 @@ export class WechatPlatformAdapter implements IPlatformHost {
   }
 
   private resolveAdUnitId(placementId: string): string {
-    if (placementId === 'expand_grid') return this.adUnits.expand_grid;
-    if (placementId === 'take_all_protocols') return this.adUnits.take_all_protocols;
-    if (placementId === 'revive_core') return this.adUnits.revive_core;
-    return this.adUnits.expand_grid;
+    if (__HEX_ALLOW_ADS__) {
+      if (placementId === 'expand_grid') return this.adUnits.expand_grid;
+      if (placementId === 'take_all_protocols') return this.adUnits.take_all_protocols;
+      if (placementId === 'revive_core') return this.adUnits.revive_core;
+      return this.adUnits.expand_grid;
+    }
+    return '';
   }
 
   private preloadRewardedAds(): void {
-    if (!wx?.createRewardedVideoAd) return;
-    for (const unitId of Object.values(this.adUnits)) {
-      if (unitId.startsWith('adunit-placeholder-')) continue;
-      try {
-        const ad = wx.createRewardedVideoAd({ adUnitId: unitId });
-        this.adCache.set(unitId, ad);
-        void ad.load().catch(() => undefined);
-      } catch {
-        // Ignore preload error on unsupported runtimes
+    if (__HEX_ALLOW_ADS__) {
+      if (!wx?.createRewardedVideoAd) return;
+      for (const unitId of Object.values(this.adUnits)) {
+        if (unitId.startsWith('adunit-placeholder-')) continue;
+        try {
+          const ad = wx.createRewardedVideoAd({ adUnitId: unitId });
+          this.adCache.set(unitId, ad);
+          void ad.load().catch(() => undefined);
+        } catch {
+          // Ignore preload error on unsupported runtimes
+        }
       }
     }
   }

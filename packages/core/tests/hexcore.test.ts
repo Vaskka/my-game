@@ -235,4 +235,51 @@ describe('Hex-Core: Overclock deterministic game rules', () => {
     state = applyGameAction(state, { type: 'START_WAVE' });
     expect(state.onboardingStep).toBe(3);
   });
+
+  it('allows locking and unlocking shop offers during combat and preserves locked items into the next wave', () => {
+    let state = createGameState({ seed: 2026, edition: 'web_playtest', startInTitle: false });
+    // Buy starter laser so wave 1 clears easily, leave offer[2] (Arc) unpurchased
+    state = applyGameAction(state, {
+      type: 'BUY_AND_PLACE',
+      offerId: state.shop[0]!.offerId,
+      col: 2,
+      row: 1,
+    });
+    state = applyGameAction(state, {
+      type: 'BUY_AND_PLACE',
+      offerId: state.shop[1]!.offerId,
+      col: 1,
+      row: 1,
+    });
+    state = applyGameAction(state, { type: 'START_WAVE' });
+    expect(state.phase).toBe('combat');
+
+    const targetOffer = state.shop[2]!;
+    expect(targetOffer.purchased).toBe(false);
+    expect(targetOffer.locked).toBe(false);
+
+    // Lock during active combat
+    state = applyGameAction(state, { type: 'TOGGLE_LOCK_OFFER', offerId: targetOffer.offerId });
+    expect(state.shop[2]!.locked).toBe(true);
+
+    // Unlock and re-lock during combat to confirm full toggle behavior
+    state = applyGameAction(state, { type: 'TOGGLE_LOCK_OFFER', offerId: targetOffer.offerId });
+    expect(state.shop[2]!.locked).toBe(false);
+    state = applyGameAction(state, { type: 'TOGGLE_LOCK_OFFER', offerId: targetOffer.offerId });
+    expect(state.shop[2]!.locked).toBe(true);
+
+    // Advance combat until wave 1 clears -> draft -> pick protocol -> Wave 2 prep
+    for (let i = 0; i < 2000 && state.phase === 'combat'; i += 1) {
+      state = stepGame(state, 50);
+    }
+    expect(state.phase).toBe('draft');
+    state = applyGameAction(state, { type: 'PICK_PROTOCOL', protocolId: state.draftChoices[0]! });
+    expect(state.phase).toBe('prep');
+    expect(state.wave).toBe(2);
+
+    // Locked offer from combat must be preserved into Wave 2's shop!
+    expect(state.shop[2]!.offerId).toBe(targetOffer.offerId);
+    expect(state.shop[2]!.kind).toBe(targetOffer.kind);
+    expect(state.shop[2]!.locked).toBe(true);
+  });
 });

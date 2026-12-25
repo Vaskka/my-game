@@ -4,6 +4,8 @@
  * and enforces hard guardrails:
  *   1. Zero DOM/Browser APIs (document., window.addEventListener, localStorage, HTMLCanvasElement)
  *   2. Total main package size < 4 MB (target < 2 MB)
+ *   3. When WECHAT_ENABLE_ADS !== 'true' (default for v1.0 pre-traffic-owner review):
+ *      physically strips 100% of rewarded video ad APIs & ad copy from dist/game.js
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,6 +16,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(__dirname, '..');
 const repoRoot = path.resolve(pkgRoot, '../..');
 const distDir = path.join(pkgRoot, 'dist');
+const enableAds = process.env.WECHAT_ENABLE_ADS === 'true';
 
 fs.rmSync(distDir, { recursive: true, force: true });
 fs.mkdirSync(distDir, { recursive: true });
@@ -24,6 +27,7 @@ await build({
   minify: true,
   format: 'iife',
   target: 'es2020',
+  charset: 'utf8',
   platform: 'neutral',
   mainFields: ['module', 'main'],
   outfile: path.join(distDir, 'game.js'),
@@ -32,7 +36,7 @@ await build({
     '@my-game/engine': path.join(repoRoot, 'packages/engine/src/index.ts'),
   },
   define: {
-    __HEX_ALLOW_ADS__: 'true',
+    __HEX_ALLOW_ADS__: enableAds ? 'true' : 'false',
   },
   legalComments: 'none',
 });
@@ -72,7 +76,33 @@ if (totalBytes >= MAX_BYTES) {
   process.exit(1);
 }
 
+// Guardrail 3: In clean pre-traffic-owner review mode, strictly assert 0 ad APIs & 0 ad copy
+if (!enableAds) {
+  const forbiddenAdTokens = [
+    'createRewardedVideoAd',
+    'adunit-',
+    '看广告',
+    '看视频',
+    '激励视频',
+    '激勵影片',
+    'Watch Ad',
+    'Watch Rewarded Video',
+    'Watch Video',
+    '広告視聴',
+    '리워드 광고',
+    '광고 보고',
+  ];
+  for (const token of forbiddenAdTokens) {
+    if (bundleCode.includes(token)) {
+      console.error(`[build:wechat] FAILED: Forbidden ad token "${token}" leaked into clean review build!`);
+      process.exit(1);
+    }
+  }
+}
+
+const modeLabel = enableAds ? 'iaa-ads-enabled' : 'clean-review-no-ads';
 console.log(
-  `[build:wechat] PASS — dist/game.js = ${(gameJsBytes / 1024).toFixed(2)} kB, ` +
-    `total package = ${(totalBytes / 1024).toFixed(2)} kB (< 4096 kB limit), 0 DOM APIs.`,
+  `[build:wechat] PASS (${modeLabel}) — dist/game.js = ${(gameJsBytes / 1024).toFixed(2)} kB, ` +
+    `total package = ${(totalBytes / 1024).toFixed(2)} kB (< 4096 kB limit), 0 DOM APIs` +
+    (enableAds ? '.' : ', 0 ad APIs/copy.'),
 );

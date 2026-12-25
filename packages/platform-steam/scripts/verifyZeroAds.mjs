@@ -19,6 +19,7 @@ const targets = [
 const forbiddenTokens = [
   'WECHAT_AD_',
   'wechat_iaa',
+  'douyin_iaa',
   'showRewardedAd',
   'createRewardedVideoAd',
   'adUnitId',

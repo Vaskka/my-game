@@ -1,15 +1,16 @@
-import type {
-  AudioPlayOptions,
-  AudioSettings,
-  BgmMode,
-  CanvasLike,
-  EditionType,
-  IPlatformHost,
-  KeyInputEvent,
-  PointerInputEvent,
-  RewardedAdResult,
-  Unsubscribe,
-  ViewportInfo,
+import {
+  COMPILE_ALLOW_ADS,
+  type AudioPlayOptions,
+  type AudioSettings,
+  type BgmMode,
+  type CanvasLike,
+  type EditionType,
+  type IPlatformHost,
+  type KeyInputEvent,
+  type PointerInputEvent,
+  type RewardedAdResult,
+  type Unsubscribe,
+  type ViewportInfo,
 } from '@my-game/core';
 
 // D Dorian / Dark Precision Synth note frequencies (Hz)
@@ -48,7 +49,7 @@ export class WebPlatformAdapter implements IPlatformHost {
   constructor(canvas: HTMLCanvasElement, edition: EditionType = 'web_playtest') {
     this.canvas = canvas;
     this.edition = edition;
-    this.isAdEnabled = edition === 'wechat_iaa';
+    this.isAdEnabled = COMPILE_ALLOW_ADS && edition === 'wechat_iaa';
   }
 
   public getCanvas(): CanvasLike {
@@ -385,6 +386,20 @@ export class WebPlatformAdapter implements IPlatformHost {
 
   public async unlockAchievement(_achievementId: string): Promise<void> {
     // No-op in web playtest host
+  }
+
+  public openWishlistPage(): void {
+    const customUrl = (
+      window as unknown as { __STEAM_WISHLIST_URL__?: string }
+    ).__STEAM_WISHLIST_URL__;
+    const url =
+      customUrl ||
+      'https://store.steampowered.com/search/?term=HEX-CORE+OVERCLOCK';
+    try {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    } catch {
+      // Ignore popup blocker errors in headless/iframe environments
+    }
   }
 
   public now(): number {

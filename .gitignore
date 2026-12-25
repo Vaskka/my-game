@@ -3,6 +3,7 @@ dist/
 dist-full/
 dist-demo/
 dist-itch/
+dist-itch-upload.zip
 packages/platform-steam/src-tauri/target/
 *.tsbuildinfo
 .DS_Store

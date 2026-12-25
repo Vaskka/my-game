@@ -1,4 +1,9 @@
-export type EditionType = 'wechat_iaa' | 'steam_premium' | 'steam_demo' | 'web_playtest';
+export type EditionType =
+  | 'wechat_iaa'
+  | 'douyin_iaa'
+  | 'steam_premium'
+  | 'steam_demo'
+  | 'web_playtest';
 
 declare const __HEX_ALLOW_ADS__: boolean | undefined;
 
@@ -132,6 +137,7 @@ export interface ShareGamePayload {
 export interface IPlatformAdapter {
   readonly edition: EditionType;
   readonly isAdEnabled: boolean;
+  readonly supportsSaveSlots?: boolean;
   getCanvas(): CanvasLike;
   getViewport(): ViewportInfo;
   storageGet(key: string): Promise<string | null>;
@@ -141,6 +147,7 @@ export interface IPlatformAdapter {
   setAudioSettings?(settings: AudioSettings): void;
   showRewardedAd?(placementId: string): Promise<RewardedAdResult>;
   getAdLabel?(placement: AdPlacementKind, usesLeft: number, locale: LocaleCode): string;
+  getEditionLabel?(locale: LocaleCode): string;
   unlockAchievement(achievementId: string): Promise<void>;
   shareGame?(payload: ShareGamePayload): void;
   openWishlistPage?(): void;

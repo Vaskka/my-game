@@ -243,7 +243,8 @@ export function createGameState(opts?: CreateGameOptions): GameState {
     : (opts?.seed ?? DEFAULT_SEED);
   const seed = (rawSeed >>> 0) || DEFAULT_SEED;
   const edition: EditionType = opts?.edition ?? 'web_playtest';
-  const isAdEnabled = COMPILE_ALLOW_ADS && edition === 'wechat_iaa';
+  const isAdEnabled =
+    COMPILE_ALLOW_ADS && (edition === 'wechat_iaa' || edition === 'douyin_iaa');
   const maxAllowedDiff = edition === 'steam_demo' ? 0 : MAX_ASCENSION;
   const difficulty = Math.max(0, Math.min(maxAllowedDiff, Math.trunc(opts?.difficulty ?? 0)));
   const asc = getAscensionDef(difficulty);
@@ -576,7 +577,7 @@ export function applyGameAction(state: GameState, action: GameAction): GameState
     }
 
     case 'TOGGLE_LOCK_OFFER': {
-      if (state.phase !== 'prep') return state;
+      if (state.phase !== 'prep' && state.phase !== 'combat') return state;
       const shop = state.shop.map((o) =>
         o.offerId === action.offerId && !o.purchased ? { ...o, locked: !o.locked } : o,
       );

@@ -1,10 +1,10 @@
 {
-  "version": "1.4.0",
-  "updatedAt": "2026-12-18",
+  "version": "1.5.0",
+  "updatedAt": "2026-12-19",
   "project": "HEX-CORE: OVERCLOCK (九格核心过载)",
   "steamAiDisclosureSummary": {
     "containsAiGeneratedAssets": false,
-    "notes": "100% procedural Canvas 2D geometric vector graphics, procedural Game Feel VFX, runtime Web Audio / WeChat WebAudio synthesized SFX & adaptive 4-layer BGM, and hand-audited 5-language localization tables. Zero external image/audio files and zero player-facing AI-generated assets."
+    "notes": "100% procedural Canvas 2D geometric vector graphics, procedural Game Feel VFX, procedural Steam Store Capsules & WeChat Icons/Share Covers (rendered deterministically via tools/*.mjs), runtime Web Audio / WeChat WebAudio synthesized SFX & adaptive 4-layer BGM, and hand-audited 5-language localization tables. Zero external image/audio files and zero player-facing AI-generated assets."
   },
   "assets": [
     {
@@ -69,6 +69,24 @@
       "license": "Proprietary (Project Author)",
       "aiGenerated": false,
       "notes": "Procedurally rendered via tools/generate-wechat-icon.mjs (pure Canvas 2D geometric vectors; 144x144 avatar PNG + 512x512 HD master PNG). Zero external or AI-generated imagery."
+    },
+    {
+      "id": "hexcore-steam-capsules",
+      "path": "docs/06_STORE_MARKETING/steam_store/capsules/",
+      "type": "procedural-store-art",
+      "source": "in-house-code",
+      "license": "Proprietary (Project Author)",
+      "aiGenerated": false,
+      "notes": "All 8 official Steam Store HD Graphical Assets (header_capsule_920x430.png, small_capsule_462x174.png, main_capsule_1232x706.png, vertical_capsule_748x896.png, library_capsule_600x900.png, library_hero_3840x1240.png, library_logo_1280x720.png transparent PNG, page_background_1438x810.png) rendered deterministically via tools/generate-steam-capsules.mjs using Pure Canvas 2D vectors. Zero external or AI-generated imagery."
+    },
+    {
+      "id": "hexcore-wechat-share-cover",
+      "path": "docs/06_STORE_MARKETING/wechat_launch/share_cover_500x400.png",
+      "type": "procedural-store-art",
+      "source": "in-house-code",
+      "license": "Proprietary (Project Author)",
+      "aiGenerated": false,
+      "notes": "WeChat Mini-Game 5:4 share cover PNG (500x400) rendered deterministically via tools/generate-steam-capsules.mjs using Pure Canvas 2D vectors. Zero external or AI-generated imagery."
     }
   ]
 }

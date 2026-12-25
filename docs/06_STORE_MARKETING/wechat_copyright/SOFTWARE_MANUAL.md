@@ -5,7 +5,7 @@
 > **开发完成日期**：2026 年 12 月  
 > **运行环境**：微信小游戏运行环境（基础库 3.3.5+，iOS / Android）及桌面端（Windows / macOS）  
 > **开发语言与引擎**：TypeScript 5.8 + 纯 HTML5/WeChat Canvas 2D 矢量渲染引擎 + 程序化 Web Audio 合成音频（零第三方美术与音频版权素材）  
-> **有效源代码统计**：总计 **13765 行**（已去空行与注释），代码鉴别材料提取方式：**前 30 页（1,500 行）+ 后 30 页（1,500 行），共 60 页（源有效代码总计 13765 行）**
+> **有效源代码统计**：总计 **13780 行**（已去空行与注释），代码鉴别材料提取方式：**前 30 页（1,500 行）+ 后 30 页（1,500 行），共 60 页（源有效代码总计 13780 行）**
 
 ---
 
@@ -52,7 +52,7 @@ flowchart TD
 | `packages/engine/src/canvas.ts` | 140 | 核心基础数据结构与辅助算法 |
 | `packages/engine/src/easing.ts` | 24 | 核心基础数据结构与辅助算法 |
 | `packages/engine/src/helloWorldApp.ts` | 447 | 核心基础数据结构与辅助算法 |
-| `packages/engine/src/hexcore/hexCoreApp.ts` | 3418 | Canvas 2D 主循环、拖拽交互、新手引导与全界面绘制 |
+| `packages/engine/src/hexcore/hexCoreApp.ts` | 3433 | Canvas 2D 主循环、拖拽交互、新手引导与全界面绘制 |
 | `packages/engine/src/hexcore/index.ts` | 24 | 核心基础数据结构与辅助算法 |
 | `packages/engine/src/hexcore/layout.ts` | 395 | 竖屏/横屏/安全区自适应布局计算器 |
 | `packages/engine/src/hexcore/metaModals.ts` | 663 | 科技树、图鉴、成就与音画设置弹窗 |
@@ -121,4 +121,4 @@ flowchart TD
 
 - [ ] 将 `SOURCE_CODE_60_PAGES.txt` 导入 Word/WPS，设置 **宋体 五号、固定行距 13pt、页眉写“九格核心过载游戏软件 V1.0”并右上角标注页码**，导出为 60 页 PDF。
 - [ ] 将本 `SOFTWARE_MANUAL.md` 转为 Word/PDF，并在第 3 节对应位置插入上述 `artifacts/phase4/*.png` 实机截图（确保截图内软件名称与申请表完全一致，不含未脱敏水印或英文测试字样）。
-- [ ] 在中国版权保护中心官网（ccopyright.com.cn）填写软件全称、版本号 `V1.0`、开发完成日期、源码行数（`13765` 行）并上传两份 PDF。
+- [ ] 在中国版权保护中心官网（ccopyright.com.cn）填写软件全称、版本号 `V1.0`、开发完成日期、源码行数（`13780` 行）并上传两份 PDF。

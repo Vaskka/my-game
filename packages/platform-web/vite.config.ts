@@ -2,22 +2,31 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 
-const currentDir = path.dirname(fileURLToPath(import.meta.url));
-const rootDir = path.resolve(currentDir, '../..');
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(__dirname, '../..');
+const isItch = process.env.BUILD_TARGET === 'itch';
 
 export default defineConfig({
-  root: currentDir,
-  base: './',
+  root: __dirname,
+  // itch.io serves HTML5 games from nested CDN subpaths, so relative './' paths are mandatory
+  base: isItch ? './' : '/',
   resolve: {
     alias: {
-      '@my-game/core': path.resolve(rootDir, 'packages/core/src/index.ts'),
-      '@my-game/engine': path.resolve(rootDir, 'packages/engine/src/index.ts'),
+      '@my-game/core': path.join(repoRoot, 'packages/core/src/index.ts'),
+      '@my-game/engine': path.join(repoRoot, 'packages/engine/src/index.ts'),
     },
   },
+  define: {
+    __ITCH_PLAYTEST__: isItch ? 'true' : 'false',
+    ...(isItch ? { __HEX_ALLOW_ADS__: 'false' } : {}),
+  },
   build: {
-    outDir: path.resolve(currentDir, 'dist'),
+    outDir: isItch ? 'dist-itch' : 'dist',
     emptyOutDir: true,
-    sourcemap: false,
     target: 'es2022',
+    minify: 'esbuild',
+  },
+  server: {
+    strictPort: true,
   },
 });

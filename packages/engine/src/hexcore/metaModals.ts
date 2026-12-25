@@ -294,6 +294,7 @@ export function renderMetaModal(
     readonly prefs?: UserPrefs;
     readonly animProgress?: number;
     readonly edition?: EditionType;
+    readonly editionLabel?: string | undefined;
     readonly pointerDown?: boolean;
   },
 ): void {
@@ -486,7 +487,7 @@ export function renderMetaModal(
     );
 
     // Clean compliance & version footer
-    const editionLabel = getLocalizedEditionLabel(edition, locale);
+    const editionLabel = opts?.editionLabel ?? getLocalizedEditionLabel(edition, locale);
     ctx.fillStyle = '#64748B';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';

@@ -1,0 +1,18 @@
+{
+  "name": "@my-game/platform-douyin",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "build:douyin": "node scripts/buildDouyin.mjs",
+    "build:douyin:ads": "DOUYIN_ENABLE_ADS=true node scripts/buildDouyin.mjs"
+  },
+  "dependencies": {
+    "@my-game/core": "0.1.0",
+    "@my-game/engine": "0.1.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "description": "《九格核心过载》抖音小游戏工程配置（纯 Canvas 2D，零 DOM，纯 IAA）",
+  "setting": {
+    "urlCheck": true,
+    "es6": true,
+    "postcss": false,
+    "minified": true,
+    "newFeature": true
+  },
+  "appid": "tt0a957c2894e2b8e502",
+  "projectname": "hex-core-overclock-douyin",
+  "compileType": "game",
+  "condition": {}
+}

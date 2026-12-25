@@ -818,7 +818,7 @@ export class HexCoreApp {
         this.state.progress.bestWave >= 4 ||
         this.state.progress.totalChips > 0 ||
         this.savedActiveRun !== null;
-      const showSlots = isVeteran && !this.host.isAdEnabled;
+      const showSlots = isVeteran && this.host.supportsSaveSlots !== false && !this.host.isAdEnabled;
       const showAsc = !isDemo && this.state.progress.maxAscensionUnlocked > 0;
 
       if (showSlots) {
@@ -994,7 +994,13 @@ export class HexCoreApp {
         const cardRect = this.layout.shopCards[i]!;
         if (!offer || offer.purchased) continue;
 
-        if (!isGuiding && pointInRect(x, y, lockRect)) {
+        const lockHitRect: Rect = {
+          x: lockRect.x - 6,
+          y: lockRect.y - 6,
+          width: lockRect.width + 12,
+          height: lockRect.height + 12,
+        };
+        if (!isGuiding && pointInRect(x, y, lockHitRect)) {
           this.dispatch({ type: 'TOGGLE_LOCK_OFFER', offerId: offer.offerId });
           return;
         }
@@ -1029,6 +1035,18 @@ export class HexCoreApp {
         this.handleGridCellClick(hitCell.col, hitCell.row);
       } else {
         this.selection = { type: 'none' };
+      }
+    } else if (this.state.phase === 'combat') {
+      // Allow locking/unlocking shop items even while enemies are attacking!
+      for (let i = 0; i < this.layout.shopCards.length; i += 1) {
+        const offer = this.state.shop[i];
+        const lockRect = this.layout.shopLockBtns[i]!;
+        const cardRect = this.layout.shopCards[i]!;
+        if (!offer || offer.purchased) continue;
+        if (pointInRect(x, y, lockRect) || pointInRect(x, y, cardRect)) {
+          this.dispatch({ type: 'TOGGLE_LOCK_OFFER', offerId: offer.offerId });
+          return;
+        }
       }
     }
   }
@@ -1237,6 +1255,7 @@ export class HexCoreApp {
             prefs: this.prefs,
             animProgress: clamp(this.modalAnimMs / 240, 0, 1),
             edition: this.host.edition,
+            editionLabel: this.host.getEditionLabel?.(this.prefs.locale),
             pointerDown: this.pointerDown,
           },
         );
@@ -1280,6 +1299,7 @@ export class HexCoreApp {
           prefs: this.prefs,
           animProgress: clamp(this.modalAnimMs / 240, 0, 1),
           edition: this.host.edition,
+          editionLabel: this.host.getEditionLabel?.(this.prefs.locale),
           pointerDown: this.pointerDown,
         },
       );
@@ -1297,7 +1317,7 @@ export class HexCoreApp {
     const p = this.state.progress;
     const isVeteran =
       p.runsCompleted > 0 || p.bestWave >= 4 || p.totalChips > 0 || this.savedActiveRun !== null;
-    const showSlots = isVeteran && !this.host.isAdEnabled;
+    const showSlots = isVeteran && this.host.supportsSaveSlots !== false && !this.host.isAdEnabled;
     const showAsc = !isDemo && p.maxAscensionUnlocked > 0;
     const isCompactH = height < 690;
     const cx = width / 2;
@@ -2834,8 +2854,8 @@ export class HexCoreApp {
       ctx,
       rect,
       12,
-      isSelected ? COLORS.cyan : canMerge ? COLORS.amber : hovered ? def.color : COLORS.border,
-      isSelected ? 2.4 : canMerge ? 2.0 : 1.3,
+      isSelected ? COLORS.cyan : offer.locked || canMerge ? COLORS.amber : hovered ? def.color : COLORS.border,
+      isSelected ? 2.4 : offer.locked || canMerge ? 2.0 : 1.3,
     );
 
     if (!compact) {
