@@ -31,7 +31,9 @@
 
 ---
 
-## 三、3 张商店页 GIF 录制清单（与长描述一一对应）
+## 三、3 张商店页 GIF 录制清单（已由 `npm run gifs:store` 自动录制交付）
+
+> **现成产物路径**：[`docs/06_STORE_MARKETING/steam_store/gifs/`](file:///Users/gr/Desktop/my-game/docs/06_STORE_MARKETING/steam_store/gifs/)（含 `gif_1_merge_and_synergy.gif`、`gif_2_boss_laser_storm.gif`、`gif_3_draft_and_mvp.gif` 3 张 `616×346` Steam 规范动图，以及 `clip_1`~`clip_3` 和社媒 13.3 秒高燃钩子短片 `trailer_15s_hook.mp4`）。
 
 | 编号 | 尺寸 & 大小上限 | 时长 | 截取源 | 核心传达信息 |
 | :---: | :---: | :---: | :--- | :--- |

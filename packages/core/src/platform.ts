@@ -17,7 +17,7 @@ export const COMPILE_ALLOW_ADS: boolean =
 
 export type LocaleCode = 'zh-CN' | 'zh-TW' | 'en' | 'ja' | 'ko';
 
-export type AdPlacementKind = 'expand' | 'take_all' | 'revive';
+export type AdPlacementKind = 'expand' | 'take_all' | 'revive' | 'double_chips';
 
 export type ViewportOrientation = 'portrait' | 'landscape';
 
@@ -130,9 +130,12 @@ export interface RewardedAdResult {
 
 export interface ShareGamePayload {
   readonly title: string;
+  readonly summaryText?: string;
   readonly imageUrl?: string;
   readonly query?: string;
 }
+
+export type TelemetryProps = Readonly<Record<string, string | number | boolean>>;
 
 export interface IPlatformAdapter {
   readonly edition: EditionType;
@@ -151,6 +154,8 @@ export interface IPlatformAdapter {
   unlockAchievement(achievementId: string): Promise<void>;
   shareGame?(payload: ShareGamePayload): void;
   openWishlistPage?(): void;
+  openFeedbackPage?(summaryText?: string): void;
+  trackEvent?(event: string, props?: TelemetryProps): void;
 }
 
 export interface PointerInputEvent {

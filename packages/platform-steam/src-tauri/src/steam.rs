@@ -1,30 +1,39 @@
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
+#[cfg(feature = "steamworks")]
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    mpsc, Arc,
+};
+#[cfg(feature = "steamworks")]
+use std::thread;
+#[cfg(feature = "steamworks")]
+use std::time::Duration;
 
-/// Maps internal @my-game/core achievement IDs to Steamworks API Achievement Keys (20 total).
-fn map_to_steam_api_key(id: &str) -> &'static str {
+/// Maps all 20 canonical @my-game/core ACHIEVEMENT_CATALOG IDs to Steamworks API Achievement Keys.
+pub fn map_to_steam_api_key(id: &str) -> &'static str {
     match id {
         "first_merge" => "ACH_FIRST_MERGE",
-        "mythic_tier4" => "ACH_MYTHIC_TIER4",
+        "tier3_forge" => "ACH_TIER3_FORGE",
+        "mythic_lv4" => "ACH_MYTHIC_LV4",
         "boss_w4" => "ACH_BOSS_W4",
         "boss_w8" => "ACH_BOSS_W8",
         "campaign_clear" => "ACH_CAMPAIGN_CLEAR",
         "flawless_clear" => "ACH_FLAWLESS_CLEAR",
+        "endless_16" => "ACH_ENDLESS_16",
+        "endless_20" => "ACH_ENDLESS_20",
         "ascension_1" => "ACH_ASCENSION_1",
         "ascension_2" => "ACH_ASCENSION_2",
         "ascension_3" => "ACH_ASCENSION_3",
         "ascension_4" => "ACH_ASCENSION_4",
-        "endless_15" => "ACH_ENDLESS_15",
-        "endless_20" => "ACH_ENDLESS_20",
+        "dps_1000" => "ACH_DPS_1000",
+        "dps_5000" => "ACH_DPS_5000",
+        "synergy_web" => "ACH_SYNERGY_WEB",
+        "rich_50" => "ACH_RICH_50",
+        "overload_gambler" => "ACH_OVERLOAD_GAMBLER",
         "daily_clear" => "ACH_DAILY_CLEAR",
-        "synergy_master" => "ACH_SYNERGY_MASTER",
-        "full_grid" => "ACH_FULL_GRID",
-        "high_roller" => "ACH_HIGH_ROLLER",
-        "contract_gambler" => "ACH_CONTRACT_GAMBLER",
-        "tech_max_branch" => "ACH_TECH_MAX_BRANCH",
-        "tech_all_max" => "ACH_TECH_ALL_MAX",
-        "codex_modules" => "ACH_CODEX_MODULES",
+        "tech_maxed" => "ACH_TECH_MAXED",
         _ => "ACH_UNKNOWN",
     }
 }
@@ -45,10 +54,13 @@ fn sanitize_filename(raw: &str) -> Option<String> {
     }
 }
 
-/// Steamworks SDK bridge with graceful offline/no-Steam-client fallback.
+/// Steamworks SDK bridge with dedicated SingleClient callback pump thread
+/// and graceful offline / no-Steam-client fallback.
 pub struct SteamBridge {
     #[cfg(feature = "steamworks")]
     client: Option<steamworks::Client>,
+    #[cfg(feature = "steamworks")]
+    shutdown: Arc<AtomicBool>,
     fallback_save_dir: Option<PathBuf>,
 }
 
@@ -59,14 +71,48 @@ impl SteamBridge {
         }
 
         #[cfg(feature = "steamworks")]
-        let client = match steamworks::Client::init() {
-            Ok((c, _single)) => Some(c),
-            Err(_) => None, // Graceful degradation when Steam client is closed
+        let (client, shutdown) = {
+            let shutdown_flag = Arc::new(AtomicBool::new(false));
+            let shutdown_worker = Arc::clone(&shutdown_flag);
+            let (tx, rx) = mpsc::sync_channel::<Option<steamworks::Client>>(1);
+
+            let _ = thread::Builder::new()
+                .name("hexcore-steam-callbacks".to_string())
+                .spawn(move || {
+                    let configured_app_id = option_env!("STEAM_APP_ID")
+                        .and_then(|s| s.trim().parse::<u32>().ok())
+                        .filter(|&id| id > 0);
+
+                    let init_res = match configured_app_id {
+                        Some(app_id) => steamworks::Client::init_app(steamworks::AppId(app_id)),
+                        None => steamworks::Client::init(),
+                    };
+
+                    match init_res {
+                        Ok((c, single)) => {
+                            let _ = tx.send(Some(c));
+                            // Keep SingleClient alive on its owning thread and pump Steam callbacks at 20Hz
+                            while !shutdown_worker.load(Ordering::Relaxed) {
+                                single.run_callbacks();
+                                thread::sleep(Duration::from_millis(50));
+                            }
+                        }
+                        Err(_) => {
+                            // Graceful degradation when Steam client is closed or running standalone
+                            let _ = tx.send(None);
+                        }
+                    }
+                });
+
+            let resolved_client = rx.recv_timeout(Duration::from_secs(3)).ok().flatten();
+            (resolved_client, shutdown_flag)
         };
 
         Self {
             #[cfg(feature = "steamworks")]
             client,
+            #[cfg(feature = "steamworks")]
+            shutdown,
             fallback_save_dir,
         }
     }
@@ -172,5 +218,12 @@ impl SteamBridge {
         {
             let _ = Command::new("xdg-open").arg(&url).spawn();
         }
+    }
+}
+
+impl Drop for SteamBridge {
+    fn drop(&mut self) {
+        #[cfg(feature = "steamworks")]
+        self.shutdown.store(true, Ordering::Relaxed);
     }
 }

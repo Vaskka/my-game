@@ -22,6 +22,7 @@ export interface WechatAdUnitConfig {
   readonly expand_grid: string;
   readonly take_all_protocols: string;
   readonly revive_core: string;
+  readonly double_chips: string;
 }
 
 function getDefaultAdUnits(): WechatAdUnitConfig {
@@ -32,9 +33,10 @@ function getDefaultAdUnits(): WechatAdUnitConfig {
       expand_grid: 'adunit-placeholder-expand-grid',
       take_all_protocols: 'adunit-placeholder-take-all',
       revive_core: 'adunit-placeholder-revive-core',
+      double_chips: 'adunit-placeholder-double-chips',
     };
   }
-  return { expand_grid: '', take_all_protocols: '', revive_core: '' };
+  return { expand_grid: '', take_all_protocols: '', revive_core: '', double_chips: '' };
 }
 
 const MAX_REWARDED_ADS_PER_SESSION = 12;
@@ -89,7 +91,7 @@ export class WechatPlatformAdapter implements IPlatformHost {
     }
     this.adUnits = __HEX_ALLOW_ADS__
       ? { ...getDefaultAdUnits(), ...adUnits }
-      : { expand_grid: '', take_all_protocols: '', revive_core: '' };
+      : { expand_grid: '', take_all_protocols: '', revive_core: '', double_chips: '' };
     this.canvas = wx.createCanvas();
     this.setupShareHandlers();
     this.setupLifecycleHandlers();
@@ -194,6 +196,20 @@ export class WechatPlatformAdapter implements IPlatformHost {
             return `리워드 광고: 3개 모두 획득! (${usesLeft}회)`;
           default:
             return `观看激励视频：3 条协议全都要！(余 ${usesLeft} 次)`;
+        }
+      }
+      if (placement === 'double_chips') {
+        switch (locale) {
+          case 'zh-TW':
+            return `看激勵影片：結算晶片 ×2 (+⚡${usesLeft})`;
+          case 'en':
+            return `Watch Video: 2× Chips (+⚡${usesLeft})`;
+          case 'ja':
+            return `広告視聴：報酬チップ ×2 (+⚡${usesLeft})`;
+          case 'ko':
+            return `광고 보고 칩 ×2배 (+⚡${usesLeft})`;
+          default:
+            return `看激励视频：结算芯片 ×2 (+⚡${usesLeft})`;
         }
       }
       switch (locale) {
@@ -472,6 +488,7 @@ export class WechatPlatformAdapter implements IPlatformHost {
       if (placementId === 'expand_grid') return this.adUnits.expand_grid;
       if (placementId === 'take_all_protocols') return this.adUnits.take_all_protocols;
       if (placementId === 'revive_core') return this.adUnits.revive_core;
+      if (placementId === 'double_chips') return this.adUnits.double_chips;
       return this.adUnits.expand_grid;
     }
     return '';

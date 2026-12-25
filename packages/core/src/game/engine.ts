@@ -312,6 +312,7 @@ export function createGameState(opts?: CreateGameOptions): GameState {
     breakerAvailable: true,
     breakerUsed: false,
     wechatReviveUsed: false,
+    adChipsDoubled: false,
     grid,
     expandedOuterCount,
     highVoltageUsesLeft: 3,
@@ -507,6 +508,27 @@ export function applyGameAction(state: GameState, action: GameAction): GameState
         waveBannerText: '紧急护盾重启 • 满血再战!',
         waveBannerMs: 1300,
         audioQueue: pushAudio(state, { id: 'breaker', pitch: 1.2 }),
+      };
+    }
+    if (action.type === 'WECHAT_AD_DOUBLE_CHIPS') {
+      if (
+        (state.phase !== 'victory' && state.phase !== 'gameover') ||
+        !state.isAdEnabled ||
+        state.adChipsDoubled ||
+        state.chipsEarned <= 0
+      ) {
+        return state;
+      }
+      const bonus = state.chipsEarned;
+      return {
+        ...state,
+        chipsEarned: state.chipsEarned + bonus,
+        adChipsDoubled: true,
+        progress: {
+          ...state.progress,
+          totalChips: state.progress.totalChips + bonus,
+        },
+        audioQueue: pushAudio(state, { id: 'achievement', pitch: 1.15 }),
       };
     }
   }

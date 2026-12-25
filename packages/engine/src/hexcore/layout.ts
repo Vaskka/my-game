@@ -37,8 +37,13 @@ export interface HexCoreLayout {
   readonly titleCodexBtn: Rect;
   readonly titleAchBtn: Rect;
   readonly titleSettingsBtn: Rect;
+  readonly modalAdDoubleBtn: Rect;
   readonly modalPrimaryBtn: Rect;
   readonly modalSecondaryBtn: Rect;
+  readonly modalShareBtn: Rect;
+  readonly modalWebHubBtn: Rect;
+  readonly modalWebShareBtn: Rect;
+  readonly modalWebFeedbackBtn: Rect;
   readonly restartConfirmPanel: Rect;
   readonly restartConfirmCancelBtn: Rect;
   readonly restartConfirmOkBtn: Rect;
@@ -316,19 +321,57 @@ export function computeHexCoreLayout(viewport: ViewportInfo): HexCoreLayout {
   };
 
   const modalW = Math.min(392, viewport.width - 36);
+  const modalX = Math.round((viewport.width - modalW) / 2);
   const endBtnH = isCompactH ? 42 : 48;
+  const endAdH = isCompactH ? 38 : 42;
   const endSecH = isCompactH ? 38 : 44;
-  const endSecondaryY = Math.min(viewport.height - endSecH - 22, Math.round(viewport.height * 0.84));
+  const endSecondaryY = Math.min(
+    viewport.height - safeBottom - endSecH - 18,
+    Math.round(viewport.height * 0.845),
+  );
   const modalPrimaryBtn: Rect = {
-    x: (viewport.width - modalW) / 2,
-    y: endSecondaryY - endBtnH - 10,
+    x: modalX,
+    y: endSecondaryY - endBtnH - 8,
     width: modalW,
     height: endBtnH,
   };
-  const modalSecondaryBtn: Rect = {
-    x: (viewport.width - modalW) / 2,
-    y: endSecondaryY,
+  const modalAdDoubleBtn: Rect = {
+    x: modalX,
+    y: modalPrimaryBtn.y - endAdH - 8,
     width: modalW,
+    height: endAdH,
+  };
+  const secGap = 8;
+  const halfSecW = Math.floor((modalW - secGap) / 2);
+  const modalSecondaryBtn: Rect = {
+    x: modalX,
+    y: endSecondaryY,
+    width: halfSecW,
+    height: endSecH,
+  };
+  const modalShareBtn: Rect = {
+    x: modalX + halfSecW + secGap,
+    y: endSecondaryY,
+    width: modalW - halfSecW - secGap,
+    height: endSecH,
+  };
+  const thirdW = Math.floor((modalW - secGap * 2) / 3);
+  const modalWebHubBtn: Rect = {
+    x: modalX,
+    y: endSecondaryY,
+    width: thirdW,
+    height: endSecH,
+  };
+  const modalWebShareBtn: Rect = {
+    x: modalX + thirdW + secGap,
+    y: endSecondaryY,
+    width: thirdW,
+    height: endSecH,
+  };
+  const modalWebFeedbackBtn: Rect = {
+    x: modalX + (thirdW + secGap) * 2,
+    y: endSecondaryY,
+    width: modalW - (thirdW + secGap) * 2,
     height: endSecH,
   };
 
@@ -385,8 +428,13 @@ export function computeHexCoreLayout(viewport: ViewportInfo): HexCoreLayout {
     titleCodexBtn,
     titleAchBtn,
     titleSettingsBtn,
+    modalAdDoubleBtn,
     modalPrimaryBtn,
     modalSecondaryBtn,
+    modalShareBtn,
+    modalWebHubBtn,
+    modalWebShareBtn,
+    modalWebFeedbackBtn,
     restartConfirmPanel,
     restartConfirmCancelBtn,
     restartConfirmOkBtn,

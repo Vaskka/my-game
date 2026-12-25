@@ -1,6 +1,6 @@
 {
-  "version": "1.5.0",
-  "updatedAt": "2026-12-19",
+  "version": "1.6.0",
+  "updatedAt": "2026-12-25",
   "project": "HEX-CORE: OVERCLOCK (九格核心过载)",
   "steamAiDisclosureSummary": {
     "containsAiGeneratedAssets": false,
@@ -41,7 +41,7 @@
       "source": "in-house-code",
       "license": "Proprietary (Project Author)",
       "aiGenerated": false,
-      "notes": "Complete 5-locale localization tables (zh-CN, zh-TW, en, ja, ko) covering 157 UI keys, 12 modules, 36 protocols, 16 enemies, 5 ascensions, 16 tech nodes, 20 achievements, plus circuit link badge and runtime banner localizers (companion file: packages/core/src/game/i18nContent.ts)."
+      "notes": "Complete 5-locale localization tables (zh-CN, zh-TW, en, ja, ko) covering 167 UI keys, 12 modules, 36 protocols, 16 enemies, 5 ascensions, 16 tech nodes, 20 achievements, plus circuit link badge and runtime banner localizers (companion file: packages/core/src/game/i18nContent.ts)."
     },
     {
       "id": "hexcore-procedural-audio-web-steam",
@@ -87,6 +87,24 @@
       "license": "Proprietary (Project Author)",
       "aiGenerated": false,
       "notes": "WeChat Mini-Game 5:4 share cover PNG (500x400) rendered deterministically via tools/generate-steam-capsules.mjs using Pure Canvas 2D vectors. Zero external or AI-generated imagery."
+    },
+    {
+      "id": "hexcore-tauri-desktop-icons",
+      "path": "packages/platform-steam/src-tauri/icons/",
+      "type": "procedural-icon",
+      "source": "in-house-code",
+      "license": "Proprietary (Project Author)",
+      "aiGenerated": false,
+      "notes": "Tauri v2 multi-platform RGBA application icons (32x32.png, 128x128.png, 128x128@2x.png, icon.png, Windows icon.ico, macOS icon.icns) generated deterministically via tools/generate-tauri-icons.mjs from the procedural Canvas 2D master icon. Zero external or AI-generated imagery."
+    },
+    {
+      "id": "hexcore-store-gameplay-gifs-and-clips",
+      "path": "docs/06_STORE_MARKETING/steam_store/gifs/",
+      "type": "procedural-gameplay-capture",
+      "source": "in-house-code",
+      "license": "Proprietary (Project Author)",
+      "aiGenerated": false,
+      "notes": "3 Steam-spec 616x346 animated gameplay GIFs (gif_1_merge_and_synergy.gif, gif_2_boss_laser_storm.gif, gif_3_draft_and_mvp.gif), 3 companion 720p MP4 clips, and 13.3s social hook video (trailer_15s_hook.mp4) captured deterministically from the real zero-ad Steam Full engine via tools/capture-store-gifs.mjs + FFmpeg. Zero AI-generated imagery."
     }
   ]
 }

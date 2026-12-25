@@ -1,7 +1,7 @@
 # AGENT_STATE — 项目自主执行状态机
 
 - **最后更新**：2026-12-25
-- **当前阶段**：`Phase 6（外部公开试玩包、双端/抖音商业发行物料、软著 PDF 提交）已完成 → 软著官方审查等待期`
+- **当前阶段**：`Phase 6+（第一性原理转化闭环强化：试玩漏斗观测 + GitHub Pages 自动部署 + 结算双倍芯片 IAA 广告位 + 3 张商店 GIF/短片 + Steam Rust 桥接修复与跨平台 CI 全部就绪） → 软著等待期真人试玩验证阶段`
 - **已立项方案**：方案 A《九格核心过载》（*HEX-CORE: OVERCLOCK*，微信 AppID：`wx4aeb4234acfbba06`、抖音 AppID：`tt0a957c2894e2b8e502`，个人主体纯 IAA 零内购）｜全平台并行（Steam 买断 `\$4.99 / ¥24` + 免费 Demo + 微信/抖音小游戏纯 IAA + itch.io 试玩）
 - **远程仓库**：`https://github.com/Vaskka/my-game`（已同步推送 Phase 6 全套商店物料、抖音小游戏工程、微信/抖音零广告首发提审构建开关、战斗期商店锁卡与 CPCC 软著 PDF 生成链路）
 - **全周期完成度**：**Phase 0 → Phase 6 全部研发、平衡、视觉、双端打包、5 国语言、商业发行物料与软著备案材料 100% 交付完毕**，正式进入人类外部实名/支付提审阶段。
@@ -36,7 +36,12 @@
 - [x] **抖音小游戏独立发布包与功能体验优化**：
   - 新增 [`packages/platform-douyin/`](file:///Users/gr/Desktop/my-game/packages/platform-douyin/)（AppID `tt0a957c2894e2b8e502`，纯 ByteDance `tt.*` 零 DOM 适配、Android `createBiquadFilter` 降级保护、动态胶囊避让与首次触摸音频解锁）及 600×600 图标 [`icon_600x600.png`](file:///Users/gr/Desktop/my-game/docs/06_STORE_MARKETING/douyin_launch/icon_600x600.png)。
   - 支持敌方进攻期间实时锁定底部商店卡片（`TOGGLE_LOCK_OFFER` 开放至 `combat` 阶段并补齐 Vitest 单元测试）。
-- [x] **低成本冷启动宣发手册与新品节排期**：[`LAUNCH_PLAYBOOK.md`](file:///Users/gr/Desktop/my-game/docs/06_STORE_MARKETING/LAUNCH_PLAYBOOK.md)（itch.io 上架配置、8 周双端协同排期、B 站 / 小红书 / 即刻 & V2EX / Reddit / X 现成发帖模板与 KPI 基线）。
+- [x] **低成本冷启动宣发手册与新品节排期**：[`LAUNCH_PLAYBOOK.md`](file:///Users/gr/Desktop/my-game/docs/06_STORE_MARKETING/LAUNCH_PLAYBOOK.md)（GitHub Pages 自动部署镜像、itch.io 上架配置、8 周双端协同排期、B 站 / 小红书 / 即刻 & V2EX / Reddit / X 现成发帖模板与 KPI 基线）。
+- [x] **第一性原理转化闭环与交付加固（2026-12-25 追加落地）**：
+  - **国内外网页秒玩镜像 & 零隐私风险漏斗闭环**：新增 [`.github/workflows/deploy-pages.yml`](file:///Users/gr/Desktop/my-game/.github/workflows/deploy-pages.yml)（推送 `main` 自动部署零广告相对路径网页试玩包至 GitHub Pages）；在 `HexCoreApp` 与 [`webAdapter.ts`](file:///Users/gr/Desktop/my-game/packages/platform-web/src/webAdapter.ts) 接入本地/可选匿名埋点漏斗 `window.__HEX_FUNNEL__`，并在结算页新增「复制战绩码 / ★ 炫耀战绩」与「试玩反馈」一键入口。
+  - **补齐微信 / 抖音结算页高转化 `double_chips`（双倍研究芯片）激励广告位**：在核心状态机新增幂等防刷的 `WECHAT_AD_DOUBLE_CHIPS`（每局限 1 次），微信/抖音端配置 `double_chips` 广告槽位与 5 语言标签，Steam 与零广告提审包通过编译期死代码消除物理剥离 100% 广告 token。
+  - **程序化实机商店 GIF 与 13.3 秒高燃短片**：新增 [`tools/capture-store-gifs.mjs`](file:///Users/gr/Desktop/my-game/tools/capture-store-gifs.mjs)（`npm run gifs:store`），直接从真实零广告引擎导出 3 张 Steam 规范 `616×346` 循环 GIF（`0.31 MB` / `1.01 MB` / `0.46 MB`）及配套 720p MP4 与 [`trailer_15s_hook.mp4`](file:///Users/gr/Desktop/my-game/docs/06_STORE_MARKETING/steam_store/gifs/trailer_15s_hook.mp4)。
+  - **Steam Tauri Rust 桥接修复与 Windows / macOS 双端云构建 CI**：修复 [`steam.rs`](file:///Users/gr/Desktop/my-game/packages/platform-steam/src-tauri/src/steam.rs) 中 `SingleClient` 独立回调泵线程生命周期与全部 20 项成就 ID 1:1 映射（单测强制守卫），通过 [`tools/generate-tauri-icons.mjs`](file:///Users/gr/Desktop/my-game/tools/generate-tauri-icons.mjs) 生成全套 RGBA `.png`/`.ico`/`.icns` 桌面图标，并新增 [`.github/workflows/build-steam.yml`](file:///Users/gr/Desktop/my-game/.github/workflows/build-steam.yml) 跨平台自动编译 Windows `.exe` 与 macOS `.dmg`（Full + Demo）。
 
 ---
 
@@ -44,12 +49,13 @@
 
 | 检查项 | 命令 | 结果 | 关键指标 |
 | :--- | :--- | :---: | :--- |
-| 5 国语言静态完整性校验 | `npm run check:i18n` | **PASS** | 5 语言 × 161 UI 键 + 全目录，0 缺失、0 占位符错配、0 广告泄漏 |
+| 5 国语言静态完整性校验 | `npm run check:i18n` | **PASS** | 5 语言 × 167 UI 键 + 全目录，0 缺失、0 占位符错配、0 广告泄漏 |
 | TypeScript 严格校验 | `npm run typecheck` | **PASS** | 全部 7 个 workspace（含 `platform-douyin`）0 报错 |
-| Vitest 单元测试 | `npm run test` | **PASS (24/24)** | 6 个测试套件全通（含战斗期锁卡回归用例） |
-| itch.io 公开试玩包构建与嵌套路径验真 | `npm run build:itch` + Playwright | **PASS** | `dist-itch` + `dist-itch-upload.zip`（`85.75 kB`），`./assets/` 嵌套路径 + `?lang=` + `?edition=steam_demo` 0 报错、0 广告 token |
-| 微信 / 抖音小游戏零广告首发包 + 零 DOM 断言 | `npm run build:wechat` & `build:douyin` | **PASS** | 微信 `262.84 kB` / 抖音 `262.64 kB`（`< 4096 kB`），0 DOM API、0 广告代码/文案 |
-| Steam Full / Demo 打包 + 零广告扫描 | `npm run build:steam:*` & `verify:steam` | **PASS** | `dist-full` & `dist-demo` 均 `263.52 kB`，**0 违禁广告 token** |
+| Vitest 单元测试 | `npm run test` | **PASS (26/26)** | 6 个测试套件全通（含双倍芯片幂等校验与 Steam Rust 20 成就 1:1 映射守卫） |
+| itch.io / GitHub Pages 公开试玩包构建 | `npm run build:itch` + Playwright | **PASS** | `dist-itch`（`272.59 kB`）+ `dist-itch-upload.zip`（`88.74 kB`），漏斗埋点与战绩复制通过，0 广告 token |
+| 微信 / 抖音双模式构建（零广告提审 & IAA 全广告） | `build:wechat(:ads)` & `build:douyin(:ads)` | **PASS** | 零广告提审包 `269.30 kB` / `269.10 kB`（0 DOM、0 广告）；IAA 包完整包含 4 大激励视频位 |
+| Steam Full / Demo 打包 + 零广告扫描 + Rust 编译校验 | `build:steam:*` + `verify:steam` + `rustc` | **PASS** | `dist-full` & `dist-demo` 均 `269.23 kB`（**0 违禁广告 token**），`steam.rs` 通过 `rustc` 编译校验 |
+| 商店动态 GIF & 实机短片录制 | `npm run gifs:store` | **PASS (3 GIF + 4 MP4)** | 3 张 `616×346` Steam 动图（`< 1.05 MB`）+ `trailer_15s_hook.mp4` 视觉复检通过 |
 | CPCC 软著 PDF 生成与版面复检 | `npm run copyright:pdf` | **PASS** | 源代码严格 60 页（52 行/页，12,994 行），说明书完整 14 页图文（3.27 MB） |
 | 商店胶囊图 & 1080p 截图视觉复检 | `capsules:gen` & `screenshots:store` | **PASS (19 PNGs)** | 8 张 Steam 胶囊图 + 1 张微信 5:4 封面 + 10 张实机高清截图逐张人工复检 0 错位 0 裁切 |
 

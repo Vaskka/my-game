@@ -126,6 +126,12 @@ export interface UiStrings {
   readonly endBtnWishlist: string;
   readonly endBtnPlayAgain: string;
   readonly endBtnTitle: string;
+  readonly endBtnTitleShort: string;
+  readonly endBtnShareNative: string;
+  readonly endBtnCopyReport: string;
+  readonly endBtnCopied: string;
+  readonly endBtnFeedback: string;
+  readonly shareSummaryTemplate: string;
   readonly modalClose: string;
   readonly modalPrev: string;
   readonly modalNext: string;
@@ -291,6 +297,12 @@ export const UI_TEXT: Readonly<Record<LocaleCode, UiStrings>> = {
     endBtnWishlist: '★ 加入 Steam 愿望单（完整版立享）',
     endBtnPlayAgain: '再来一局 [SPACE]',
     endBtnTitle: '返回主页（升级科技树 / 图鉴）',
+    endBtnTitleShort: '返回主页',
+    endBtnShareNative: '★ 炫耀战绩',
+    endBtnCopyReport: '复制战绩码',
+    endBtnCopied: '✓ 已复制战绩',
+    endBtnFeedback: '试玩反馈',
+    shareSummaryTemplate: '⚡《九格核心过载》第{w}波({res}) • 积分{score} • 峰值战力{dps} • 主力:{mvp} • 种子#{seed}',
     modalClose: '关闭',
     modalPrev: '◀ 上一页',
     modalNext: '下一页 ▶',
@@ -454,6 +466,12 @@ export const UI_TEXT: Readonly<Record<LocaleCode, UiStrings>> = {
     endBtnWishlist: '★ 加入 Steam 願望單（完整版立即解鎖）',
     endBtnPlayAgain: '再來一局 [SPACE]',
     endBtnTitle: '返回主頁（升級科技樹 / 圖鑑）',
+    endBtnTitleShort: '返回主頁',
+    endBtnShareNative: '★ 炫耀戰績',
+    endBtnCopyReport: '複製戰績碼',
+    endBtnCopied: '✓ 已複製戰績',
+    endBtnFeedback: '試玩回饋',
+    shareSummaryTemplate: '⚡《九格核心過載》第{w}波({res}) • 積分{score} • 峰值戰力{dps} • 主力:{mvp} • 種子#{seed}',
     modalClose: '關閉',
     modalPrev: '◀ 上一頁',
     modalNext: '下一頁 ▶',
@@ -617,6 +635,12 @@ export const UI_TEXT: Readonly<Record<LocaleCode, UiStrings>> = {
     endBtnWishlist: '★ ADD TO STEAM WISHLIST',
     endBtnPlayAgain: 'PLAY AGAIN [SPACE]',
     endBtnTitle: 'MAIN HUB (TECH TREE / CODEX)',
+    endBtnTitleShort: 'MAIN HUB',
+    endBtnShareNative: '★ SHARE RUN',
+    endBtnCopyReport: 'COPY BUILD',
+    endBtnCopied: '✓ COPIED!',
+    endBtnFeedback: 'FEEDBACK',
+    shareSummaryTemplate: '⚡ HEX-CORE: OVERCLOCK | W{w} ({res}) | Score {score} | Peak DPS {dps} | MVP: {mvp} | Seed #{seed}',
     modalClose: 'CLOSE',
     modalPrev: '◀ PREV',
     modalNext: 'NEXT ▶',
@@ -780,6 +804,12 @@ export const UI_TEXT: Readonly<Record<LocaleCode, UiStrings>> = {
     endBtnWishlist: '★ Steam ウィッシュリストに追加',
     endBtnPlayAgain: 'もう一度プレイ [SPACE]',
     endBtnTitle: 'ホームへ戻る（研究・図鑑）',
+    endBtnTitleShort: 'ホームへ',
+    endBtnShareNative: '★ 戦績シェア',
+    endBtnCopyReport: '戦績コピー',
+    endBtnCopied: '✓ コピー済!',
+    endBtnFeedback: '感想を送る',
+    shareSummaryTemplate: '⚡ HEX-CORE: OVERCLOCK | 第{w}波({res}) | スコア{score} | 最大DPS {dps} | 主力:{mvp} | Seed #{seed}',
     modalClose: '閉じる',
     modalPrev: '◀ 前へ',
     modalNext: '次へ ▶',
@@ -943,6 +973,12 @@ export const UI_TEXT: Readonly<Record<LocaleCode, UiStrings>> = {
     endBtnWishlist: '★ Steam 찜 목록에 추가',
     endBtnPlayAgain: '다시 플레이 [SPACE]',
     endBtnTitle: '메인 허브 (연구 트리 / 도감)',
+    endBtnTitleShort: '메인 허브',
+    endBtnShareNative: '★ 전적 공유',
+    endBtnCopyReport: '빌드 복사',
+    endBtnCopied: '✓ 복사 완료!',
+    endBtnFeedback: '피드백',
+    shareSummaryTemplate: '⚡ HEX-CORE: OVERCLOCK | {w}웨이브({res}) | 점수 {score} | 최고 DPS {dps} | 주력:{mvp} | Seed #{seed}',
     modalClose: '닫기',
     modalPrev: '◀ 이전',
     modalNext: '다음 ▶',

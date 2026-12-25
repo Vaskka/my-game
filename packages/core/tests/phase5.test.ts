@@ -157,4 +157,16 @@ describe('Phase 5: 5-language i18n, Steam Demo cutoff & Zero-Ad guardrails', () 
       }
     }
   });
+
+  it('keeps all 20 canonical ACHIEVEMENT_CATALOG IDs mapped 1-to-1 in Tauri steam.rs', () => {
+    const steamRsPath = path.join(repoRoot, 'packages/platform-steam/src-tauri/src/steam.rs');
+    const steamRs = fs.readFileSync(steamRsPath, 'utf8');
+    expect(ACHIEVEMENT_CATALOG.length).toBe(20);
+    for (const ach of ACHIEVEMENT_CATALOG) {
+      expect(
+        steamRs.includes(`"${ach.id}" => "ACH_`),
+        `Missing Steamworks achievement mapping in steam.rs for "${ach.id}"`,
+      ).toBe(true);
+    }
+  });
 });

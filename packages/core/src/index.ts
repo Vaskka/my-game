@@ -20,6 +20,7 @@ export {
   type PointerInputEvent,
   type RewardedAdResult,
   type ShareGamePayload,
+  type TelemetryProps,
   type Unsubscribe,
   type ViewportInfo,
   type ViewportOrientation,

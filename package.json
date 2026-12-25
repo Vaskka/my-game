@@ -25,6 +25,8 @@
     "copyright:pdf": "node tools/generate-copyright-pdfs.mjs",
     "capsules:gen": "node tools/generate-steam-capsules.mjs",
     "screenshots:store": "node tools/capture-store-screenshots.mjs",
+    "gifs:store": "node tools/capture-store-gifs.mjs",
+    "icons:tauri": "node tools/generate-tauri-icons.mjs",
     "e2e:smoke": "npm run e2e:smoke --workspace=@my-game/platform-web",
     "e2e:visual": "npm run e2e:visual --workspace=@my-game/platform-web",
     "e2e:i18n": "npm run e2e:i18n --workspace=@my-game/platform-web",

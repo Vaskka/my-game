@@ -1,5 +1,6 @@
 import {
   COMPILE_ALLOW_ADS,
+  type AdPlacementKind,
   type AudioPlayOptions,
   type AudioSettings,
   type BgmMode,
@@ -7,11 +8,87 @@ import {
   type EditionType,
   type IPlatformHost,
   type KeyInputEvent,
+  type LocaleCode,
   type PointerInputEvent,
   type RewardedAdResult,
+  type ShareGamePayload,
+  type TelemetryProps,
   type Unsubscribe,
   type ViewportInfo,
 } from '@my-game/core';
+
+export interface PlaytestFunnelSummary {
+  sessions: number;
+  runsStarted: number;
+  onboardingCompleted: number;
+  onboardingSkipped: number;
+  highestWaveCleared: number;
+  victories: number;
+  gameovers: number;
+  playAgainCount: number;
+  sharesCopied: number;
+  feedbackClicks: number;
+  wavesClearedHistogram: Record<string, number>;
+  recentEvents: Array<{
+    readonly event: string;
+    readonly ts: number;
+    readonly props?: TelemetryProps;
+  }>;
+}
+
+const FUNNEL_STORAGE_KEY = 'hex_core_funnel_v1';
+
+interface WebTelemetryWindow extends Window {
+  __HEX_FUNNEL__?: PlaytestFunnelSummary;
+  __HEX_TELEMETRY_URL__?: string;
+  __HEX_FEEDBACK_URL__?: string;
+  __STEAM_WISHLIST_URL__?: string;
+  plausible?: (event: string, opts?: { props?: TelemetryProps }) => void;
+  umami?: { track: (event: string, props?: TelemetryProps) => void };
+}
+
+function createEmptyFunnel(): PlaytestFunnelSummary {
+  return {
+    sessions: 0,
+    runsStarted: 0,
+    onboardingCompleted: 0,
+    onboardingSkipped: 0,
+    highestWaveCleared: 0,
+    victories: 0,
+    gameovers: 0,
+    playAgainCount: 0,
+    sharesCopied: 0,
+    feedbackClicks: 0,
+    wavesClearedHistogram: {},
+    recentEvents: [],
+  };
+}
+
+function copyTextWithFallback(text: string): boolean {
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      void navigator.clipboard.writeText(text).catch(() => undefined);
+      return true;
+    }
+  } catch {
+    // Fall through to execCommand fallback for restricted iframes (e.g. itch.io)
+  }
+  try {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', 'true');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    area.style.left = '-9999px';
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(area);
+    return ok;
+  } catch {
+    return false;
+  }
+}
 
 // D Dorian / Dark Precision Synth note frequencies (Hz)
 const BASS_SEQ_CALM = [73.42, 73.42, 87.31, 87.31, 98.0, 98.0, 82.41, 87.31]; // D2, F2, G2, E2/F2
@@ -45,11 +122,41 @@ export class WebPlatformAdapter implements IPlatformHost {
   private bgmTimer: number | null = null;
   private bgmStep = 0;
   private bgmNextNoteTime = 0;
+  private funnel: PlaytestFunnelSummary = createEmptyFunnel();
 
   constructor(canvas: HTMLCanvasElement, edition: EditionType = 'web_playtest') {
     this.canvas = canvas;
     this.edition = edition;
     this.isAdEnabled = COMPILE_ALLOW_ADS && edition === 'wechat_iaa';
+    this.initFunnelState();
+  }
+
+  private initFunnelState(): void {
+    try {
+      const raw = window.localStorage.getItem(FUNNEL_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<PlaytestFunnelSummary>;
+        this.funnel = {
+          ...createEmptyFunnel(),
+          ...parsed,
+          wavesClearedHistogram: { ...(parsed.wavesClearedHistogram ?? {}) },
+          recentEvents: Array.isArray(parsed.recentEvents) ? parsed.recentEvents.slice(-30) : [],
+        };
+      }
+    } catch {
+      this.funnel = createEmptyFunnel();
+    }
+    this.funnel.sessions += 1;
+    this.persistFunnel();
+  }
+
+  private persistFunnel(): void {
+    (window as WebTelemetryWindow).__HEX_FUNNEL__ = this.funnel;
+    try {
+      window.localStorage.setItem(FUNNEL_STORAGE_KEY, JSON.stringify(this.funnel));
+    } catch {
+      // Ignore storage failures in private/iframe contexts
+    }
   }
 
   public getCanvas(): CanvasLike {
@@ -377,7 +484,33 @@ export class WebPlatformAdapter implements IPlatformHost {
     }
   }
 
+  public getAdLabel(placement: AdPlacementKind, usesLeft: number, locale: LocaleCode): string {
+    if (COMPILE_ALLOW_ADS && this.isAdEnabled) {
+      if (placement === 'expand') {
+        return locale === 'en' ? `Watch Ad +2 Tiles (${usesLeft})` : `看广告扩2格 (${usesLeft})`;
+      }
+      if (placement === 'take_all') {
+        return locale === 'en'
+          ? `Watch Rewarded Video: Take All 3! (${usesLeft} left)`
+          : `观看激励视频：3 条协议全都要！(余 ${usesLeft} 次)`;
+      }
+      if (placement === 'double_chips') {
+        return locale === 'en'
+          ? `Watch Video: 2× Chips (+⚡${usesLeft})`
+          : `看激励视频：结算芯片 ×2 (+⚡${usesLeft})`;
+      }
+      return locale === 'en' ? 'Watch Video: Full Core Revive' : '看激励视频满血复活再战';
+    }
+    return '';
+  }
+
   public async showRewardedAd(_placementId: string): Promise<RewardedAdResult> {
+    if (COMPILE_ALLOW_ADS && this.isAdEnabled) {
+      return {
+        completed: true,
+        reason: 'web_dev_mock_grant',
+      };
+    }
     return {
       completed: false,
       reason: 'ads_disabled_in_web_playtest',
@@ -386,6 +519,94 @@ export class WebPlatformAdapter implements IPlatformHost {
 
   public async unlockAchievement(_achievementId: string): Promise<void> {
     // No-op in web playtest host
+  }
+
+  public shareGame(payload: ShareGamePayload): void {
+    let shareLine = payload.summaryText || payload.title;
+    try {
+      const href = window.location.href.split('#')[0] ?? '';
+      if (href.startsWith('http')) {
+        shareLine = `${shareLine} | ${href}`;
+      }
+    } catch {
+      // Ignore URL access issues
+    }
+    copyTextWithFallback(shareLine);
+    this.trackEvent('share_summary', { length: shareLine.length });
+  }
+
+  public openFeedbackPage(summaryText?: string): void {
+    this.trackEvent('feedback_click', { hasSummary: Boolean(summaryText) });
+    const w = window as WebTelemetryWindow;
+    const customUrl = w.__HEX_FEEDBACK_URL__;
+    const funnelSnap = `Sessions:${this.funnel.sessions} Runs:${this.funnel.runsStarted} MaxWaveCleared:${this.funnel.highestWaveCleared} Wins:${this.funnel.victories}`;
+    const issueBody = encodeURIComponent(
+      `### Playtest Run Diagnostic\n- Summary: ${summaryText ?? 'N/A'}\n- Funnel: ${funnelSnap}\n- Viewport: ${window.innerWidth}x${window.innerHeight} (${navigator.language})\n\n### Feedback (前3分钟哪里卡住 / 爽点或槽点)\n- `,
+    );
+    const issueTitle = encodeURIComponent('[Playtest Feedback] HEX-CORE: OVERCLOCK 试玩体验反馈');
+    const url =
+      customUrl ||
+      `https://github.com/Vaskka/my-game/issues/new?title=${issueTitle}&body=${issueBody}`;
+    try {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    } catch {
+      // Ignore popup blockers in restricted environments
+    }
+  }
+
+  public trackEvent(event: string, props?: TelemetryProps): void {
+    const f = this.funnel;
+    if (event === 'run_start') {
+      f.runsStarted += 1;
+      if (props?.isReplay === true) f.playAgainCount += 1;
+    } else if (event === 'onboarding_complete') {
+      if (props?.skipped === true) f.onboardingSkipped += 1;
+      else f.onboardingCompleted += 1;
+    } else if (event === 'wave_clear') {
+      const w = Number(props?.wave ?? 0);
+      if (w > 0) {
+        f.highestWaveCleared = Math.max(f.highestWaveCleared, w);
+        const key = `w${w}`;
+        f.wavesClearedHistogram[key] = (f.wavesClearedHistogram[key] ?? 0) + 1;
+      }
+    } else if (event === 'run_end') {
+      if (props?.result === 'victory') f.victories += 1;
+      else if (props?.result === 'gameover') f.gameovers += 1;
+    } else if (event === 'share_summary') {
+      f.sharesCopied += 1;
+    } else if (event === 'feedback_click') {
+      f.feedbackClicks += 1;
+    }
+
+    f.recentEvents = [
+      ...f.recentEvents.slice(-29),
+      { event, ts: Date.now(), ...(props ? { props } : {}) },
+    ];
+    this.persistFunnel();
+
+    // Optional privacy-safe external analytics hooks (0 cookies, 0 PII)
+    const w = window as WebTelemetryWindow;
+    try {
+      w.plausible?.(event, props ? { props } : undefined);
+      w.umami?.track(event, props);
+      if (w.__HEX_TELEMETRY_URL__ && typeof navigator.sendBeacon === 'function') {
+        const blob = new Blob(
+          [
+            JSON.stringify({
+              event,
+              edition: this.edition,
+              props: props ?? {},
+              vp: `${window.innerWidth}x${window.innerHeight}`,
+              ts: Date.now(),
+            }),
+          ],
+          { type: 'application/json' },
+        );
+        navigator.sendBeacon(w.__HEX_TELEMETRY_URL__, blob);
+      }
+    } catch {
+      // Never allow telemetry failure to impact gameplay
+    }
   }
 
   public openWishlistPage(): void {

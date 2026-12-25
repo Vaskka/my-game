@@ -46,14 +46,14 @@
 
 ## 三、激励视频广告位对接与实测清单（纯 IAA 变现核心）
 
-当微信小游戏上线且满足流量主门槛（现行规则：**累计独立访客 UV > 100**，或在微信游戏圈持续发布官方内容达标即可一键申请）后，在 MP 后台「推广 → 流量主 → 广告管理」创建 **1~4 个激励视频广告位**，将生成的真实 `adunit-xxxxxxxxxxxxxxxx` 填入 [`packages/platform-wechat/src/wechatAdapter.ts`](file:///Users/gr/Desktop/my-game/packages/platform-wechat/src/wechatAdapter.ts) 顶部 `AD_UNIT_IDS` 映射表，然后重新执行 `npm run build:wechat`：
+当微信小游戏上线且满足流量主门槛（现行规则：**累计独立访客 UV > 100**，或在微信游戏圈持续发布官方内容达标即可一键申请）后，在 MP 后台「推广 → 流量主 → 广告管理」创建 **1~4 个激励视频广告位**，将生成的真实 `adunit-xxxxxxxxxxxxxxxx` 填入 [`packages/platform-wechat/src/wechatAdapter.ts`](file:///Users/gr/Desktop/my-game/packages/platform-wechat/src/wechatAdapter.ts) 顶部 `WechatAdUnitConfig`（抖音端同步填入 [`packages/platform-douyin/src/douyinAdapter.ts`](file:///Users/gr/Desktop/my-game/packages/platform-douyin/src/douyinAdapter.ts) `DouyinAdUnitConfig`），然后执行 `npm run build:wechat:ads`（抖音执行 `npm run build:douyin:ads`）：
 
-| 逻辑广告位 ID | 触发场景与玩家价值 | 频次与防骚扰保护 |
+| 代码配置键名 (`AdUnitConfig`) | 触发场景与玩家价值 | 频次与防骚扰保护 |
 | :--- | :--- | :--- |
-| `revive` | 基地归零时观看激励视频满血复活并清空当前危急敌群 | **每局严格限 1 次**，明确展示广告图标，严禁诱导误点 |
-| `reroll_refresh` | 商店付费刷新次数用完后免费换一批炮台 | 单局软上限保护，内置防连点锁 |
-| `draft_all_three` | 波次结算三选一协议时「看视频三项全拿」 | 单局上限保护，看完完整回调 `isEnded === true` 才发奖 |
-| `double_chips` | 结算页芯片收益 ×2 翻倍（加速解锁局外 16 节点科技树） | 仅结算页自愿点击，加载失败自动弹出友好降级提示 |
+| `double_chips` | 胜利/战败结算页点击「结算芯片 ×2 (+⚡N)」翻倍研究芯片（加速点亮 16 节点永久科技树，最高转化核心位） | **每局严格限 1 次**（`adChipsDoubled` 幂等防刷），仅结算自愿点击 |
+| `expand_grid` | 布阵期免金币立刻解锁 2 个相邻外圈矩阵格 | **每局限 3 次**，内置请求防连点锁 |
+| `take_all_protocols` | 波次结算三选一协议时「看视频 3 条协议全都要」 | **每局限 2 次**，看完完整回调 `isEnded === true` 才发奖 |
+| `revive_core` | 基地归零时观看激励视频满血复活并清空当前普通敌群 | **每局严格限 1 次**，明确展示文案，严禁诱导误点 |
 
 > **合规红线检查（微信审核必查）**：
 > - 严禁强制弹窗广告、严禁假关闭按钮、严禁未完整看完视频就发奖（当前代码已严格校验 `res.isEnded`）；

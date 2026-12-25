@@ -163,7 +163,11 @@ export interface HexCoreSnapshot {
     readonly shopCards: readonly Rect[];
     readonly draftCards: readonly Rect[];
     readonly draftContract: Rect;
+    readonly modalAdDouble: Rect;
     readonly modalPrimary: Rect;
+    readonly modalSecondary: Rect;
+    readonly modalShare: Rect | null;
+    readonly modalFeedback: Rect | null;
   };
   readonly activeSlot: SaveSlotId;
   readonly difficulty: number;
@@ -194,6 +198,9 @@ export class HexCoreApp {
   private modalAnimMs = 260;
   private draftAnimMs = 300;
   private endModalAnimMs = 550;
+  private copiedToastMs = 0;
+  private completedRunsInSession = 0;
+  private onboardingTracked = false;
   private lastPhase: GameState['phase'] = 'title';
   private lastSavedSignature = '';
 
@@ -228,6 +235,7 @@ export class HexCoreApp {
     void this.loadProgress();
     void this.loadPrefs();
     this.syncBgmMode();
+    this.host.trackEvent?.('title_view', { edition: this.host.edition });
     this.render();
     this.loop.start();
   }
@@ -347,6 +355,7 @@ export class HexCoreApp {
       totalKills: victory ? 312 : 148,
       totalDamage: 42450,
       chipsEarned: victory ? 145 : 64,
+      adChipsDoubled: false,
       maxMergeTierReached: 4,
       breakerUsed: !victory,
       grid: sampleGrid,
@@ -397,7 +406,11 @@ export class HexCoreApp {
         shopCards: this.layout.shopCards,
         draftCards: this.layout.draftCardRects,
         draftContract: this.layout.draftContractBtn,
+        modalAdDouble: this.layout.modalAdDoubleBtn,
         modalPrimary: this.layout.modalPrimaryBtn,
+        modalSecondary: this.getEndBottomRects().hubRect,
+        modalShare: this.getEndBottomRects().shareRect,
+        modalFeedback: this.getEndBottomRects().feedbackRect,
       },
       activeSlot: this.activeSlot,
       difficulty: this.state.difficulty,
@@ -520,8 +533,137 @@ export class HexCoreApp {
     this.host.setBgmMode?.(mode);
   }
 
+  private getEndBottomRects(): {
+    readonly hubRect: Rect;
+    readonly shareRect: Rect | null;
+    readonly feedbackRect: Rect | null;
+  } {
+    if (this.host.openFeedbackPage) {
+      return {
+        hubRect: this.layout.modalWebHubBtn,
+        shareRect: this.layout.modalWebShareBtn,
+        feedbackRect: this.layout.modalWebFeedbackBtn,
+      };
+    }
+    if (this.host.shareGame) {
+      return {
+        hubRect: this.layout.modalSecondaryBtn,
+        shareRect: this.layout.modalShareBtn,
+        feedbackRect: null,
+      };
+    }
+    return {
+      hubRect: {
+        x: this.layout.modalPrimaryBtn.x,
+        y: this.layout.modalSecondaryBtn.y,
+        width: this.layout.modalPrimaryBtn.width,
+        height: this.layout.modalSecondaryBtn.height,
+      },
+      shareRect: null,
+      feedbackRect: null,
+    };
+  }
+
+  private hasDoubleChipsAdOffer(): boolean {
+    return (
+      COMPILE_ALLOW_ADS &&
+      this.state.isAdEnabled &&
+      !this.state.adChipsDoubled &&
+      this.state.chipsEarned > 0 &&
+      Boolean(this.host.showRewardedAd)
+    );
+  }
+
+  private buildRunShareSummary(): {
+    readonly title: string;
+    readonly summaryText: string;
+    readonly query: string;
+  } {
+    const loc = this.prefs.locale;
+    let topKind: ModuleKind = 'laser';
+    let topTier: ModuleTier = 1;
+    let topDmg = -1;
+    for (const c of this.state.grid) {
+      if (c.module && c.module.totalDamageDealt > topDmg) {
+        topDmg = c.module.totalDamageDealt;
+        topKind = c.module.kind;
+        topTier = c.module.tier;
+      }
+    }
+    const mvpMod = getLocalizedModule(topKind, loc);
+    const mvpLabel = `${mvpMod.shortName} L${topTier}`;
+    const isWin = this.state.phase === 'victory';
+    const resTag =
+      loc === 'en'
+        ? isWin
+          ? 'CLEAR'
+          : 'FALL'
+        : loc === 'ja'
+          ? isWin
+            ? 'クリア'
+            : '防衛失敗'
+          : loc === 'ko'
+            ? isWin
+              ? '클리어'
+              : '방어실패'
+            : loc === 'zh-TW'
+              ? isWin
+                ? '通關'
+                : '惜敗'
+              : isWin
+                ? '通关'
+                : '惜败';
+    const peakDps = Math.max(
+      this.state.peakEstimatedDps,
+      computeBoardSynergies(this.state).totalEstimatedDps,
+    );
+    const summaryText = t(loc, 'shareSummaryTemplate', {
+      w: this.state.wave,
+      res: resTag,
+      score: this.state.score,
+      dps: peakDps,
+      mvp: mvpLabel,
+      seed: this.state.seed,
+    });
+    return {
+      title: summaryText,
+      summaryText,
+      query: `seed=${this.state.seed}&wave=${this.state.wave}`,
+    };
+  }
+
+  private triggerShareOrCopySummary(): void {
+    const payload = this.buildRunShareSummary();
+    this.host.playAudio('click', { pitch: 1.18 });
+    this.host.shareGame?.(payload);
+    if (this.host.supportsSaveSlots !== false) {
+      this.copiedToastMs = 2200;
+    }
+  }
+
+  private triggerFeedbackLink(): void {
+    const payload = this.buildRunShareSummary();
+    this.host.playAudio('click', { pitch: 1.12 });
+    this.host.openFeedbackPage?.(payload.summaryText);
+  }
+
   private dispatch(action: Parameters<typeof applyGameAction>[1]): void {
+    const prevOnboarding = this.state.onboardingStep;
     this.state = applyGameAction(this.state, action);
+    if (action.type === 'START_RUN') {
+      this.copiedToastMs = 0;
+      this.onboardingTracked = this.state.onboardingStep >= 3;
+      this.host.trackEvent?.('run_start', {
+        difficulty: this.state.difficulty,
+        daily: this.state.isDailyChallenge,
+        isReplay: this.completedRunsInSession > 0,
+      });
+    } else if (!this.onboardingTracked && prevOnboarding < 3 && this.state.onboardingStep >= 3) {
+      this.onboardingTracked = true;
+      this.host.trackEvent?.('onboarding_complete', {
+        skipped: action.type === 'SKIP_ONBOARDING',
+      });
+    }
     this.drainAudio();
     this.drainAchievements();
     this.maybePersistProgress();
@@ -552,6 +694,9 @@ export class HexCoreApp {
   }
 
   private update(dtMs: number): void {
+    if (this.copiedToastMs > 0) {
+      this.copiedToastMs = Math.max(0, this.copiedToastMs - dtMs);
+    }
     // Advance modal / overlay entrance animations smoothly even when paused
     if (this.metaModal.kind !== 'none' && this.modalAnimMs < 260) {
       this.modalAnimMs = Math.min(260, this.modalAnimMs + dtMs);
@@ -568,11 +713,37 @@ export class HexCoreApp {
       return;
     }
 
+    const prevOnboarding = this.state.onboardingStep;
+    const prevWave = this.state.wave;
     this.state = stepGame(this.state, dtMs);
+    if (!this.onboardingTracked && prevOnboarding < 3 && this.state.onboardingStep >= 3) {
+      this.onboardingTracked = true;
+      this.host.trackEvent?.('onboarding_complete', { skipped: false });
+    }
     if (this.state.phase !== this.lastPhase) {
+      const exitedPhase = this.lastPhase;
       this.lastPhase = this.state.phase;
+      if (exitedPhase === 'combat' && (this.state.phase === 'draft' || this.state.phase === 'victory')) {
+        this.host.trackEvent?.('wave_clear', {
+          wave: prevWave,
+          score: this.state.score,
+          coreHp: this.state.coreHp,
+        });
+      }
       if (this.state.phase === 'draft') this.draftAnimMs = 0;
-      if (this.state.phase === 'victory' || this.state.phase === 'gameover') this.endModalAnimMs = 0;
+      if (this.state.phase === 'victory' || this.state.phase === 'gameover') {
+        this.endModalAnimMs = 0;
+        this.copiedToastMs = 0;
+        this.completedRunsInSession += 1;
+        this.host.trackEvent?.('run_end', {
+          result: this.state.phase,
+          wave: this.state.wave,
+          score: this.state.score,
+          kills: this.state.totalKills,
+          chips: this.state.chipsEarned,
+          difficulty: this.state.difficulty,
+        });
+      }
       this.syncBgmMode();
     }
     this.drainAudio();
@@ -911,8 +1082,22 @@ export class HexCoreApp {
     }
 
     // 4. Victory / GameOver modal
-    if (this.state.phase === 'victory') {
-      if (pointInRect(x, y, this.layout.modalPrimaryBtn)) {
+    if (this.state.phase === 'victory' || this.state.phase === 'gameover') {
+      if (
+        COMPILE_ALLOW_ADS &&
+        this.hasDoubleChipsAdOffer() &&
+        this.host.showRewardedAd &&
+        pointInRect(x, y, this.layout.modalAdDoubleBtn)
+      ) {
+        void this.host.showRewardedAd('double_chips').then((res) => {
+          if (res.completed) {
+            this.dispatch({ type: 'WECHAT_AD_DOUBLE_CHIPS' });
+          }
+        });
+        return;
+      }
+
+      if (this.state.phase === 'victory' && pointInRect(x, y, this.layout.modalPrimaryBtn)) {
         if (this.state.edition === 'steam_demo') {
           this.host.playAudio('merge', { pitch: 1.2 });
           this.host.openWishlistPage?.();
@@ -921,30 +1106,35 @@ export class HexCoreApp {
         }
         return;
       }
-      if (pointInRect(x, y, this.layout.modalSecondaryBtn)) {
-        this.dispatch({ type: 'RETURN_TO_TITLE' });
-      }
-      return;
-    }
-    if (this.state.phase === 'gameover') {
-      if (
-        COMPILE_ALLOW_ADS &&
-        this.state.isAdEnabled &&
-        !this.state.wechatReviveUsed &&
-        this.host.showRewardedAd &&
-        pointInRect(x, y, this.layout.modalPrimaryBtn)
-      ) {
-        void this.host.showRewardedAd('revive_core').then((res) => {
-          if (res.completed) this.dispatch({ type: 'WECHAT_AD_REVIVE' });
-        });
-        return;
-      }
-      if (pointInRect(x, y, this.layout.modalPrimaryBtn)) {
+
+      if (this.state.phase === 'gameover' && pointInRect(x, y, this.layout.modalPrimaryBtn)) {
+        if (
+          COMPILE_ALLOW_ADS &&
+          this.state.isAdEnabled &&
+          !this.state.wechatReviveUsed &&
+          this.host.showRewardedAd
+        ) {
+          void this.host.showRewardedAd('revive_core').then((res) => {
+            if (res.completed) this.dispatch({ type: 'WECHAT_AD_REVIVE' });
+          });
+          return;
+        }
         this.dispatch({ type: 'START_RUN', difficulty: this.state.difficulty });
         return;
       }
-      if (pointInRect(x, y, this.layout.modalSecondaryBtn)) {
+
+      const bottomRects = this.getEndBottomRects();
+      if (pointInRect(x, y, bottomRects.hubRect)) {
         this.dispatch({ type: 'RETURN_TO_TITLE' });
+        return;
+      }
+      if (bottomRects.shareRect && pointInRect(x, y, bottomRects.shareRect)) {
+        this.triggerShareOrCopySummary();
+        return;
+      }
+      if (bottomRects.feedbackRect && pointInRect(x, y, bottomRects.feedbackRect)) {
+        this.triggerFeedbackLink();
+        return;
       }
       return;
     }
@@ -3570,13 +3760,16 @@ export class HexCoreApp {
     ctx.fillStyle = `rgba(4, 8, 18, ${(0.88 * easeOutCubic(anim)).toFixed(2)})`;
     ctx.fillRect(0, 0, width, height);
 
+    const showAdDouble = COMPILE_ALLOW_ADS && this.hasDoubleChipsAdOffer();
+    const topActionY = showAdDouble ? this.layout.modalAdDoubleBtn.y : this.layout.modalPrimaryBtn.y;
+    const safeTopMin = 12 + Math.max(0, Math.round(this.viewport.safeTop ?? 0));
     const cardW = Math.min(440, width - 24);
     const cardX = Math.round((width - cardW) / 2);
     const chartBlockH = mvpRows.length > 0 ? 32 + mvpRows.length * (isCompactH ? 24 : 28) : 0;
     const demoTeaserH = isDemoVictory ? (isCompactH ? 24 : 28) : 0;
     const headerBlockH = (isCompactH ? 124 : 144) + demoTeaserH;
-    const desiredTop = this.layout.modalPrimaryBtn.y - headerBlockH - chartBlockH - 14;
-    const cardTop = Math.max(14, desiredTop);
+    const desiredTop = topActionY - headerBlockH - chartBlockH - 14;
+    const cardTop = Math.max(safeTopMin, desiredTop);
     const cardBottom = this.layout.modalSecondaryBtn.y + this.layout.modalSecondaryBtn.height + 16;
     const cardH = cardBottom - cardTop;
 
@@ -3710,6 +3903,27 @@ export class HexCoreApp {
       }
     }
 
+    if (COMPILE_ALLOW_ADS && showAdDouble) {
+      const adDoubleLabel =
+        this.host.getAdLabel?.('double_chips', this.state.chipsEarned, loc) ?? '';
+      const adHover = pointInRect(this.pointerX, this.pointerY, this.layout.modalAdDoubleBtn);
+      drawCanvasButton(
+        ctx,
+        {
+          id: 'end-ad-double',
+          label: adDoubleLabel,
+          rect: this.layout.modalAdDoubleBtn,
+          accent: COLORS.gold,
+          glow: true,
+        },
+        {
+          hovered: adHover,
+          pressed: adHover && this.pointerDown,
+          pulse: 0.5 + 0.5 * Math.sin(this.state.elapsedMs * 0.008 + 1.2),
+        },
+      );
+    }
+
     const primaryLabel = isDemoVictory
       ? t(loc, 'endBtnWishlist')
       : isVictory
@@ -3731,17 +3945,54 @@ export class HexCoreApp {
       { hovered: primHover, pressed: primHover && this.pointerDown, pulse: 0.5 + 0.5 * Math.sin(this.state.elapsedMs * 0.006) },
     );
 
-    const secHover = pointInRect(this.pointerX, this.pointerY, this.layout.modalSecondaryBtn);
+    const bottomRects = this.getEndBottomRects();
+    const hubLabel = bottomRects.shareRect ? t(loc, 'endBtnTitleShort') : t(loc, 'endBtnTitle');
+    const secHover = pointInRect(this.pointerX, this.pointerY, bottomRects.hubRect);
     drawCanvasButton(
       ctx,
       {
         id: 'end-secondary',
-        label: t(loc, 'endBtnTitle'),
-        rect: this.layout.modalSecondaryBtn,
+        label: hubLabel,
+        rect: bottomRects.hubRect,
         accent: COLORS.amber,
       },
       { hovered: secHover, pressed: secHover && this.pointerDown },
     );
+
+    if (bottomRects.shareRect) {
+      const isMiniGameHost = this.host.supportsSaveSlots === false;
+      const isCopied = !isMiniGameHost && this.copiedToastMs > 0;
+      const shareLabel = isMiniGameHost
+        ? t(loc, 'endBtnShareNative')
+        : isCopied
+          ? t(loc, 'endBtnCopied')
+          : t(loc, 'endBtnCopyReport');
+      const shareHover = pointInRect(this.pointerX, this.pointerY, bottomRects.shareRect);
+      drawCanvasButton(
+        ctx,
+        {
+          id: 'end-share',
+          label: shareLabel,
+          rect: bottomRects.shareRect,
+          accent: isCopied ? COLORS.emerald : COLORS.cyan,
+        },
+        { hovered: shareHover, pressed: shareHover && this.pointerDown },
+      );
+    }
+
+    if (bottomRects.feedbackRect) {
+      const fbHover = pointInRect(this.pointerX, this.pointerY, bottomRects.feedbackRect);
+      drawCanvasButton(
+        ctx,
+        {
+          id: 'end-feedback',
+          label: t(loc, 'endBtnFeedback'),
+          rect: bottomRects.feedbackRect,
+          accent: COLORS.violet,
+        },
+        { hovered: fbHover, pressed: fbHover && this.pointerDown },
+      );
+    }
 
     ctx.restore();
   }

@@ -335,6 +335,7 @@ export interface GameState {
   readonly breakerAvailable: boolean;
   readonly breakerUsed: boolean;
   readonly wechatReviveUsed: boolean;
+  readonly adChipsDoubled: boolean;
   readonly grid: readonly GridCell[];
   readonly expandedOuterCount: number;
   readonly highVoltageUsesLeft: number;
@@ -407,6 +408,7 @@ export type GameAction =
   | { readonly type: 'OVERLOAD_TAKE_ALL_PROTOCOLS' }
   | { readonly type: 'WECHAT_AD_TAKE_ALL_PROTOCOLS' }
   | { readonly type: 'WECHAT_AD_REVIVE' }
+  | { readonly type: 'WECHAT_AD_DOUBLE_CHIPS' }
   | { readonly type: 'CONTINUE_ENDLESS' }
   | { readonly type: 'SET_SPEED'; readonly speed: 1 | 2 }
   | { readonly type: 'SET_DIFFICULTY'; readonly difficulty: number }

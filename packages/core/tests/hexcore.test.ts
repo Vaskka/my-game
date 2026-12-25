@@ -282,4 +282,67 @@ describe('Hex-Core: Overclock deterministic game rules', () => {
     expect(state.shop[2]!.kind).toBe(targetOffer.kind);
     expect(state.shop[2]!.locked).toBe(true);
   });
+
+  it('doubles settlement chips once per run on IAA editions and strictly blocks on Steam/Web editions', () => {
+    for (const iaaEdition of ['wechat_iaa', 'douyin_iaa'] as const) {
+      let iaaWin = createGameState({
+        seed: 91827,
+        edition: iaaEdition,
+        startInTitle: false,
+      });
+      expect(iaaWin.isAdEnabled).toBe(true);
+      expect(iaaWin.adChipsDoubled).toBe(false);
+
+      // Simulate clearing Wave 12 into victory settlement
+      iaaWin = stepGame(
+        {
+          ...iaaWin,
+          phase: 'combat',
+          wave: 12,
+          spawnQueue: [],
+          enemies: [],
+        },
+        100,
+      );
+      expect(iaaWin.phase).toBe('victory');
+      const baseEarned = iaaWin.chipsEarned;
+      const baseTotal = iaaWin.progress.totalChips;
+      expect(baseEarned).toBeGreaterThan(0);
+
+      // First rewarded ad claim doubles settlement chips and adds exact delta to persistent progress
+      const doubled = applyGameAction(iaaWin, { type: 'WECHAT_AD_DOUBLE_CHIPS' });
+      expect(doubled.adChipsDoubled).toBe(true);
+      expect(doubled.chipsEarned).toBe(baseEarned * 2);
+      expect(doubled.progress.totalChips).toBe(baseTotal + baseEarned);
+
+      // Second claim in same settlement is strictly idempotent (cannot double-dip)
+      const secondAttempt = applyGameAction(doubled, { type: 'WECHAT_AD_DOUBLE_CHIPS' });
+      expect(secondAttempt.chipsEarned).toBe(baseEarned * 2);
+      expect(secondAttempt.progress.totalChips).toBe(baseTotal + baseEarned);
+
+      // Starting a fresh run resets adChipsDoubled while keeping earned totalChips
+      const nextRun = applyGameAction(secondAttempt, { type: 'START_RUN' });
+      expect(nextRun.adChipsDoubled).toBe(false);
+      expect(nextRun.progress.totalChips).toBe(baseTotal + baseEarned);
+    }
+
+    // Steam Premium, Steam Demo, and Web Playtest strictly reject WECHAT_AD_DOUBLE_CHIPS
+    for (const nonAdEdition of ['steam_premium', 'steam_demo', 'web_playtest'] as const) {
+      const state = stepGame(
+        {
+          ...createGameState({ seed: 555, edition: nonAdEdition, startInTitle: false }),
+          phase: 'combat',
+          wave: nonAdEdition === 'steam_demo' ? 8 : 12,
+          spawnQueue: [],
+          enemies: [],
+        },
+        100,
+      );
+      expect(state.phase).toBe('victory');
+      const baseEarned = state.chipsEarned;
+      const attempted = applyGameAction(state, { type: 'WECHAT_AD_DOUBLE_CHIPS' });
+      expect(attempted.adChipsDoubled).toBe(false);
+      expect(attempted.chipsEarned).toBe(baseEarned);
+    }
+  });
 });

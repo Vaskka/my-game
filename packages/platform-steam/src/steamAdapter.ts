@@ -6,6 +6,7 @@ import type {
   IPlatformHost,
   KeyInputEvent,
   PointerInputEvent,
+  ShareGamePayload,
   Unsubscribe,
   ViewportInfo,
 } from '@my-game/core';
@@ -161,6 +162,15 @@ export class SteamPlatformAdapter implements IPlatformHost {
       window.open(storeUrl, '_blank', 'noopener,noreferrer');
     } catch {
       // Ignore popup restrictions in headless browser tests
+    }
+  }
+
+  public shareGame(payload: ShareGamePayload): void {
+    const text = payload.summaryText || payload.title;
+    try {
+      void navigator.clipboard?.writeText(text).catch(() => undefined);
+    } catch {
+      // Ignore clipboard permission errors in desktop webview
     }
   }
 

@@ -4,12 +4,18 @@
 
 ---
 
-## 一、itch.io 公开 Web 试玩包上架指南（今天即可零成本上线）
+## 一、GitHub Pages 国内秒开镜像 + itch.io 公开试玩包上架指南（今天即可零成本双渠道上线）
+
+### 0. GitHub Pages 自动化部署与内置漏斗/战绩反馈闭环
+- **自动部署流水线**：仓库已内置 [`.github/workflows/deploy-pages.yml`](file:///Users/gr/Desktop/my-game/.github/workflows/deploy-pages.yml)，每次推送到 `main` 自动跑通 i18n/TS/Vitest 门禁并将零广告试玩包部署至 GitHub Pages（在 GitHub 仓库 `Settings → Pages → Source` 选 **`GitHub Actions`** 即可开启 `https://vaskka.github.io/my-game/`，国内 V2EX / 即刻 / 小红书 / 微信群点击直达）。
+- **零隐私风险试玩漏斗 & 战绩反馈**：
+  - 结算页内置 **`复制战绩码 / COPY BUILD`**（一键复制波次、积分、峰值 DPS、主力模块、随机种子与试玩链接，方便玩家直接贴到评论区晒图）与 **`试玩反馈 / FEEDBACK`**（自动预填玩家当前漏斗进度与战绩摘要跳转反馈页）；
+  - 浏览器端自动维护本地漏斗摘要 `window.__HEX_FUNNEL__`（记录会话数、开局数、新手引导完成/跳过数、各波次突破分布、通关/战败数与复玩次数），并兼容可选的 `window.plausible` / `window.umami` / `window.__HEX_TELEMETRY_URL__` 匿名统计。
 
 ### 1. 一键构建与上传文件
 - 运行命令：`npm run build:itch`
-- 输出目录：[`packages/platform-web/dist-itch/`](file:///Users/gr/Desktop/my-game/packages/platform-web/dist-itch/)（纯相对路径 `./assets/`，零广告，总计仅 ~263 kB）
-- 一键上传压缩包：[`packages/platform-web/dist-itch-upload.zip`](file:///Users/gr/Desktop/my-game/packages/platform-web/dist-itch-upload.zip)（仅 ~86 kB！）
+- 输出目录：[`packages/platform-web/dist-itch/`](file:///Users/gr/Desktop/my-game/packages/platform-web/dist-itch/)（纯相对路径 `./assets/`，零广告，总计仅 ~273 kB）
+- 一键上传压缩包：[`packages/platform-web/dist-itch-upload.zip`](file:///Users/gr/Desktop/my-game/packages/platform-web/dist-itch-upload.zip)（仅 ~89 kB！）
 
 ### 2. itch.io 后台推荐配置
 - **Kind of project**：`HTML`

@@ -26,6 +26,8 @@ const forbiddenTokens = [
   'expand_grid',
   'take_all_protocols',
   'revive_core',
+  'double_chips',
+  'WECHAT_AD_DOUBLE_CHIPS',
   '看广告',
   '激励视频',
   '激勵影片',
