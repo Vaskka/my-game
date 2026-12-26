@@ -122,6 +122,7 @@ export class WebPlatformAdapter implements IPlatformHost {
   private bgmTimer: number | null = null;
   private bgmStep = 0;
   private bgmNextNoteTime = 0;
+  private readonly memoryStorage = new Map<string, string>();
   private funnel: PlaytestFunnelSummary = createEmptyFunnel();
 
   constructor(canvas: HTMLCanvasElement, edition: EditionType = 'web_playtest') {
@@ -177,17 +178,22 @@ export class WebPlatformAdapter implements IPlatformHost {
 
   public async storageGet(key: string): Promise<string | null> {
     try {
-      return window.localStorage.getItem(key);
+      const val = window.localStorage.getItem(key);
+      if (val !== null) {
+        return val;
+      }
     } catch {
-      return null;
+      // Fall through to in-memory storage in restricted 3rd-party iframes
     }
+    return this.memoryStorage.get(key) ?? null;
   }
 
   public async storageSet(key: string, value: string): Promise<void> {
+    this.memoryStorage.set(key, value);
     try {
       window.localStorage.setItem(key, value);
     } catch {
-      // Ignore storage quota/privacy mode failures
+      // Safe in-memory fallback when localStorage is blocked in 3rd-party iframes
     }
   }
 

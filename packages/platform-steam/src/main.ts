@@ -15,6 +15,25 @@ declare global {
   }
 }
 
+function detectSystemLocale(): LocaleCode {
+  const nav = (
+    typeof navigator !== 'undefined' && navigator.language ? navigator.language : 'en'
+  ).toLowerCase();
+  if (nav.startsWith('zh-tw') || nav.startsWith('zh-hk') || nav.startsWith('zh-hant')) {
+    return 'zh-TW';
+  }
+  if (nav.startsWith('zh')) {
+    return 'zh-CN';
+  }
+  if (nav.startsWith('ja')) {
+    return 'ja';
+  }
+  if (nav.startsWith('ko')) {
+    return 'ko';
+  }
+  return 'en';
+}
+
 function bootstrapSteam(): void {
   const canvas = document.getElementById('game-canvas');
   if (!(canvas instanceof HTMLCanvasElement)) {
@@ -30,7 +49,10 @@ function bootstrapSteam(): void {
     throw new Error('Fatal: Steam edition must never enable ads.');
   }
 
-  const app = new HexCoreApp(adapter, { startInTitle: true });
+  const app = new HexCoreApp(adapter, {
+    startInTitle: true,
+    initialLocale: detectSystemLocale(),
+  });
   app.start();
 
   window.__GAME_DEBUG__ = {

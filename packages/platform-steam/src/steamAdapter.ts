@@ -65,6 +65,7 @@ export class SteamPlatformAdapter implements IPlatformHost {
   private bgmTimer: number | null = null;
   private bgmStep = 0;
   private bgmNextNoteTime = 0;
+  private readonly memoryStorage = new Map<string, string>();
 
   constructor(canvas: HTMLCanvasElement, edition: SteamEdition, steamAppId: string) {
     this.canvas = canvas;
@@ -106,13 +107,18 @@ export class SteamPlatformAdapter implements IPlatformHost {
       }
     }
     try {
-      return window.localStorage.getItem(key);
+      const localVal = window.localStorage.getItem(key);
+      if (localVal !== null) {
+        return localVal;
+      }
     } catch {
-      return null;
+      // Fall through to in-memory mirror
     }
+    return this.memoryStorage.get(key) ?? null;
   }
 
   public async storageSet(key: string, value: string): Promise<void> {
+    this.memoryStorage.set(key, value);
     try {
       window.localStorage.setItem(key, value);
     } catch {

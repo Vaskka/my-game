@@ -92,8 +92,8 @@
   - Draft from 36 build-defining protocols after every wave
 
   No ads, no sign-up, runs straight in your browser (also coming to Steam with a free Wave 1–8 Demo that carries your save over):
-  - Play free in browser (itch.io): [LINK]
-  - Steam Page / Wishlist: [LINK]
+  - Play free in browser (itch.io): https://vaskka.itch.io/hex-core-overclock
+  - Steam Page / Wishlist: [COMING SOON]
 
   Would genuinely love brutal feedback on early-wave pacing and turret readability!
   ```
@@ -107,7 +107,7 @@
   > `Free browser playtest live now 👇`
   > `#indiedev #gamedev #towerdefense #roguelite #screenshotsaturday`
 - **Post 2（跟评放链接）**：
-  > `Play free on itch.io: [LINK]`
+  > `Play free on itch.io: https://vaskka.itch.io/hex-core-overclock`
   > `Wishlist on Steam: [LINK]`
 
 ---

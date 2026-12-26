@@ -1,7 +1,7 @@
 # AGENT_STATE — 项目自主执行状态机
 
-- **最后更新**：2026-12-25
-- **当前阶段**：`Phase 6+（第一性原理转化闭环强化：试玩漏斗观测 + GitHub Pages 自动部署 + 结算双倍芯片 IAA 广告位 + 3 张商店 GIF/短片 + Steam Rust 桥接修复与跨平台 CI 全部就绪） → 软著等待期真人试玩验证阶段`
+- **最后更新**：2026-12-26
+- **当前阶段**：`Phase 6+（itch.io 国际版 https://vaskka.itch.io/hex-core-overclock 与 GitHub Pages 国内镜像已正式 Public 上线） → 软著等待期 & 首波真人试玩留存验证阶段`
 - **已立项方案**：方案 A《九格核心过载》（*HEX-CORE: OVERCLOCK*，微信 AppID：`wx4aeb4234acfbba06`、抖音 AppID：`tt0a957c2894e2b8e502`，个人主体纯 IAA 零内购）｜全平台并行（Steam 买断 `\$4.99 / ¥24` + 免费 Demo + 微信/抖音小游戏纯 IAA + itch.io 试玩）
 - **远程仓库**：`https://github.com/Vaskka/my-game`（已同步推送 Phase 6 全套商店物料、抖音小游戏工程、微信/抖音零广告首发提审构建开关、战斗期商店锁卡与 CPCC 软著 PDF 生成链路）
 - **全周期完成度**：**Phase 0 → Phase 6 全部研发、平衡、视觉、双端打包、5 国语言、商业发行物料与软著备案材料 100% 交付完毕**，正式进入人类外部实名/支付提审阶段。
@@ -64,5 +64,5 @@
 ## 4. 下一步（软著等待期并行事项）
 
 1. 并行推进微信小游戏 ICP 备案、抖音开放平台名称占位与双端体验版真机全流程验真；
-2. 上传 `dist-itch-upload.zip` 至 itch.io（或开启 GitHub Pages）收集首批外部玩家留存与体验反馈；
-3. 待软著电子证书下发后完成微信/抖音小游戏首发提审，满足流量主条件后切至 `build:wechat:ads` / `build:douyin:ads` 启用纯 IAA 激励视频。
+2. 依托已公开上线的 **itch.io 国际英文试玩站**（`https://vaskka.itch.io/hex-core-overclock`）与 **GitHub Pages 国内秒玩镜像**（`https://vaskka.github.io/my-game/?lang=zh-CN`）投放首波 20~50 名真实玩家试玩，检验首局完局率与复玩率；
+3. 待真人留存验证达标后开通 Steam Direct 上架 Coming Soon 商店页积攒愿望单；待软著电子证书下发后完成微信/抖音小游戏首发提审，满足流量主条件后切至 `build:wechat:ads` / `build:douyin:ads` 启用纯 IAA 激励视频。

@@ -204,9 +204,15 @@ export class HexCoreApp {
   private lastPhase: GameState['phase'] = 'title';
   private lastSavedSignature = '';
 
-  constructor(host: IPlatformHost, opts?: { readonly seed?: number; readonly startInTitle?: boolean }) {
+  constructor(
+    host: IPlatformHost,
+    opts?: { readonly seed?: number; readonly startInTitle?: boolean; readonly initialLocale?: LocaleCode },
+  ) {
     assertValidPlatformAdapter(host);
     this.host = host;
+    if (opts?.initialLocale && SUPPORTED_LOCALES.includes(opts.initialLocale)) {
+      this.prefs = { ...DEFAULT_USER_PREFS, locale: opts.initialLocale };
+    }
     this.state = createGameState({
       ...(opts?.seed !== undefined ? { seed: opts.seed } : {}),
       edition: host.edition,

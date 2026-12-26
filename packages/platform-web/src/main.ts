@@ -15,6 +15,8 @@ declare global {
 }
 
 const VALID_LOCALES = new Set<LocaleCode>(['zh-CN', 'zh-TW', 'en', 'ja', 'ko']);
+const PREFS_KEY = 'hex_core_prefs_v1';
+const ITCH_EN_DEFAULT_MIGRATION_KEY = 'hex_core_itch_default_en_v2';
 
 function resolveInitialLocale(params: URLSearchParams): LocaleCode | null {
   const queryLang = params.get('lang');
@@ -27,27 +29,28 @@ function resolveInitialLocale(params: URLSearchParams): LocaleCode | null {
     return null;
   }
 
+  // Option B: itch.io public playtest bundle always defaults to English ('en') on first visit
+  // (regardless of visitor browser locale), while preserving any subsequent manual language switch in Settings.
   try {
-    if (window.localStorage.getItem('hex_core_prefs_v1')) {
-      return null;
+    const migrated = window.localStorage.getItem(ITCH_EN_DEFAULT_MIGRATION_KEY) === '1';
+    if (!migrated) {
+      const existingRaw = window.localStorage.getItem(PREFS_KEY);
+      const existing = existingRaw ? (JSON.parse(existingRaw) as Record<string, unknown>) : {};
+      window.localStorage.setItem(PREFS_KEY, JSON.stringify({ ...existing, locale: 'en' }));
+      window.localStorage.setItem(ITCH_EN_DEFAULT_MIGRATION_KEY, '1');
+      return 'en';
+    }
+    const existingRaw = window.localStorage.getItem(PREFS_KEY);
+    if (existingRaw) {
+      const parsed = JSON.parse(existingRaw) as { locale?: string };
+      if (parsed.locale && VALID_LOCALES.has(parsed.locale as LocaleCode)) {
+        return parsed.locale as LocaleCode;
+      }
     }
   } catch {
-    // Fall through to navigator language detection
+    // Restricted third-party iframe (e.g. Safari ITP / incognito): fall back cleanly to English
   }
 
-  const nav = (navigator.language || 'en').toLowerCase();
-  if (nav.startsWith('zh-tw') || nav.startsWith('zh-hk') || nav.startsWith('zh-hant')) {
-    return 'zh-TW';
-  }
-  if (nav.startsWith('zh')) {
-    return 'zh-CN';
-  }
-  if (nav.startsWith('ja')) {
-    return 'ja';
-  }
-  if (nav.startsWith('ko')) {
-    return 'ko';
-  }
   return 'en';
 }
 
@@ -70,27 +73,25 @@ function bootstrap(): void {
 
   const params = new URLSearchParams(window.location.search);
   const initialLocale = resolveInitialLocale(params);
+  const edition = resolveEdition(params);
+  const adapter = new WebPlatformAdapter(canvas, edition);
+
   if (initialLocale) {
     try {
-      const existingRaw = window.localStorage.getItem('hex_core_prefs_v1');
+      const existingRaw = window.localStorage.getItem(PREFS_KEY);
       const existing = existingRaw ? (JSON.parse(existingRaw) as Record<string, unknown>) : {};
-      window.localStorage.setItem(
-        'hex_core_prefs_v1',
-        JSON.stringify({ ...existing, locale: initialLocale }),
-      );
+      const nextRaw = JSON.stringify({ ...existing, locale: initialLocale });
+      void adapter.storageSet(PREFS_KEY, nextRaw);
     } catch {
-      // Ignore storage failures in restricted iframes
+      void adapter.storageSet(PREFS_KEY, JSON.stringify({ locale: initialLocale }));
     }
   }
 
-  const edition = resolveEdition(params);
-  const adapter = new WebPlatformAdapter(canvas, edition);
-  const app = new HexCoreApp(adapter, { startInTitle: true });
+  const app = new HexCoreApp(adapter, {
+    startInTitle: true,
+    ...(initialLocale ? { initialLocale } : {}),
+  });
   app.start();
-
-  if (initialLocale) {
-    app.setLocale(initialLocale);
-  }
 
   window.__GAME_DEBUG__ = {
     getSnapshot: () => app.getSnapshot(),
